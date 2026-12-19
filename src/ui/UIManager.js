@@ -1,7 +1,6 @@
 import { Hud } from './hud.js';
 import { MenuScreen } from './menu.js';
 import { GameOverScreen } from './gameOver.js';
-import { wireSoon } from './soon.js';
 
 /**
  * Wires every HTML overlay to game actions.
@@ -18,6 +17,9 @@ export class UIManager {
       pause: document.getElementById('screen-pause'),
       over: document.getElementById('screen-over'),
       characters: document.getElementById('screen-characters'),
+      settings: document.getElementById('screen-settings'),
+      howto: document.getElementById('screen-howto'),
+      missions: document.getElementById('screen-missions'),
     };
     this.toasts = document.getElementById('toasts');
     this.flash = document.getElementById('damage-flash');
@@ -30,17 +32,18 @@ export class UIManager {
         fn();
       });
     };
-    // extra menu options are placeholders: they only flash "COMING SOON" on themselves
-    wireSoon(document.getElementById('screen-menu'), () => this.h.click());
     bind('btn-play', () => this.h.play());
     bind('btn-characters', () => this.h.characters());
+    bind('btn-settings', () => this.h.openPage('settings'));
+    bind('btn-howto', () => this.h.openPage('howto'));
+    bind('btn-missions', () => this.h.openPage('missions'));
+    bind('btn-profile', () => this.h.openProfile());
     bind('btn-pause', () => this.h.pause());
     bind('btn-resume', () => this.h.resume());
     bind('btn-restart', () => this.h.restart());
     bind('btn-again', () => this.h.restart());
     bind('btn-menu-pause', () => this.h.menu());
     bind('btn-menu-over', () => this.h.menu());
-    bind('btn-sound-menu', () => this.h.toggleSound());
     bind('btn-sound-pause', () => this.h.toggleSound());
   }
 
@@ -59,6 +62,13 @@ export class UIManager {
   }
   showCharacters() {
     this._only('characters');
+  }
+  /** 'settings' | 'howto' | 'missions' */
+  showPage(name) {
+    this._only(name);
+  }
+  setName(name) {
+    this.menu.setName(name);
   }
   showHud(best) {
     this.hud.setBest(best);

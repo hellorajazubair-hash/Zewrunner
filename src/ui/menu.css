@@ -19,11 +19,9 @@
     radial-gradient(120% 60% at 50% 0%, rgba(10, 16, 46, 0.5), rgba(10, 16, 46, 0) 70%),
     linear-gradient(180deg, rgba(10, 14, 40, 0.1) 0%, rgba(10, 14, 40, 0) 40%, rgba(10, 14, 40, 0.55) 100%);
 }
-#screen-menu.show .soon,
 #screen-menu.show .round-btn,
 #screen-menu.show .round-sm,
-#screen-menu.show .profile-card,
-#screen-menu.show .chip-plus {
+#screen-menu.show .profile-card {
   pointer-events: auto;
 }
 
@@ -61,7 +59,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: clamp(190px, 19vw, 250px);
+  width: clamp(214px, 20vw, 260px);
   padding: 5px 12px 5px 5px;
   border-radius: 18px;
   text-align: left;
@@ -90,18 +88,16 @@
   transform-origin: 50% 12%;
 }
 .pf-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
-.pf-text b { font-size: clamp(14px, 1.5vw, 18px); letter-spacing: 1px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
-.pf-xp { display: flex; align-items: center; gap: 6px; }
-.pf-xp small { font-size: 11px; letter-spacing: 1px; color: #ffd23f; }
-.xp-bar {
-  flex: 1;
-  height: 11px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.5);
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.2);
+.pf-text { gap: 3px; }
+.pf-text b {
+  font-size: clamp(12px, 1.25vw, 15px);
+  letter-spacing: 0;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.xp-bar i { display: block; width: 0%; height: 100%; background: linear-gradient(#ffe27a, #ff9a1f); }
+.pf-text small { font-size: 10px; letter-spacing: 1.2px; color: #ffd23f; }
 
 .res-chip {
   display: flex;
@@ -121,24 +117,6 @@
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
   font-variant-numeric: tabular-nums;
 }
-.chip-plus {
-  position: relative;
-  width: 26px;
-  height: 26px;
-  margin-right: -2px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border-radius: 7px;
-  font-family: var(--font);
-  font-size: 20px;
-  line-height: 1;
-  color: #fff;
-  background: linear-gradient(#5eea92, #1f9f55);
-  box-shadow: 0 2px 0 #0e5a2d, inset 0 0 0 1.5px rgba(255, 255, 255, 0.5);
-  cursor: pointer;
-}
-.chip-plus:active { transform: translateY(2px); }
 
 /* ------------------------------------------------------------ top-right */
 .menu-right {
@@ -155,7 +133,6 @@
   from { opacity: 0; transform: translateX(18px); }
   to { opacity: 1; transform: none; }
 }
-.menu-right .sound-btn { position: relative; top: auto; right: auto; }
 .round-sm {
   position: relative;
   width: 50px;
@@ -174,14 +151,13 @@
   transition: transform 0.1s ease, filter 0.15s ease;
 }
 .round-sm svg { width: 25px; height: 25px; }
-.round-sm .snd-svg { width: 25px; height: 25px; }
 .round-sm:hover { filter: brightness(1.18); }
 .round-sm:active { transform: translateY(3px); }
 
 /* ------------------------------------------------------------ logo */
 .logo { margin-top: clamp(6px, 1.5vh, 18px); }
 .logo-line {
-  font-size: clamp(56px, 9vw, 126px);
+  font-size: clamp(52px, 8.2vw, 120px);
   letter-spacing: -0.01em;
   gap: 0.05em;
 }
@@ -346,51 +322,6 @@
 
 .controls-guide { font-size: 12.5px; }
 
-/* ------------------------------------------------------------ "COMING SOON" */
-.soon { position: relative; }
-.round-btn .soon-msg { top: clamp(29px, 2.8vw, 36px); }
-.soon-msg {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 8;
-  padding: 7px 14px 8px;
-  border-radius: 999px;
-  font-family: var(--font);
-  font-style: normal;
-  font-size: 11px;
-  letter-spacing: 1.2px;
-  white-space: nowrap;
-  color: #4a1c00;
-  background: linear-gradient(#ffe45c, #ff9a1f);
-  box-shadow: 0 3px 0 #8a3200, 0 0 0 2px #fff4b8, 0 8px 14px rgba(0, 0, 0, 0.45);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(0.6);
-}
-.soon-msg.left { left: auto; right: 0; transform: translate(0, -50%) scale(0.6); transform-origin: 100% 50%; }
-.soon-msg.on { animation: soonPop 1.5s ease both; }
-.soon-msg.left.on { animation-name: soonPopL; }
-@keyframes soonPop {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
-  12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
-  22%, 82% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -60%) scale(0.96); }
-}
-@keyframes soonPopL {
-  0% { opacity: 0; transform: translate(0, -50%) scale(0.6); }
-  12% { opacity: 1; transform: translate(0, -50%) scale(1.08); }
-  22%, 82% { opacity: 1; transform: translate(0, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(0, -60%) scale(0.96); }
-}
-.soon.shake { animation: soonShake 0.4s ease; }
-@keyframes soonShake {
-  0%, 100% { transform: none; }
-  25% { transform: translateX(-3px) rotate(-1.5deg); }
-  60% { transform: translateX(3px) rotate(1.5deg); }
-}
-
 /* ------------------------------------------------------------ small / portrait screens */
 @media (max-height: 640px) and (min-width: 700px) {
   .logo-line { font-size: clamp(46px, 14vh, 92px); }
@@ -405,17 +336,16 @@
 }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   .menu-left { gap: 6px; }
-  .profile-card { width: 168px; padding: 4px 9px 4px 4px; }
+  .profile-card { width: 196px; padding: 4px 9px 4px 4px; }
   .pf-avatar { width: 40px; height: 40px; }
   .pf-text b { font-size: 13px; }
   .res-row { flex-direction: row; gap: 6px; }
   .res-chip { width: auto; min-width: 0; min-height: 32px; padding: 1px 6px; gap: 5px; }
   .res-chip svg { width: 20px; height: 20px; }
   .res-chip b { font-size: 13px; flex: none; min-width: 2ch; }
-  .chip-plus { width: 22px; height: 22px; font-size: 17px; }
   .menu-right { flex-direction: row; gap: 7px; }
   .round-sm { width: 38px; height: 38px; border-width: 2.5px; }
-  .round-sm svg, .round-sm .snd-svg { width: 20px; height: 20px; }
+  .round-sm svg { width: 20px; height: 20px; }
   .menu-actions { flex-wrap: wrap; row-gap: 12px; gap: 6px; }
   .menu-actions .btn-play { order: -1; flex: 0 0 100%; width: 100%; max-width: 320px; margin: 0 auto 0; }
   .round-btn { width: 72px; }
@@ -440,7 +370,7 @@
   .stat-chip { min-width: 112px; padding: 5px 10px 6px; }
   .stat-chip b { font-size: 20px; }
   .menu-actions .btn-play { min-height: 54px; }
-  .profile-card { width: 150px; }
+  .profile-card { width: 184px; }
   .pf-text b { font-size: 12px; }
   .tagline { font-size: 9px; letter-spacing: 0.4px; padding: 5px 8px 6px; }
 }

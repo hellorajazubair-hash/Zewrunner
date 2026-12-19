@@ -1,9 +1,11 @@
 import { CONFIG } from '../game/GameConfig.js';
 import { Save } from '../utils/helpers.js';
+import { Missions } from './Missions.js';
 
 /** Tracks the current run and persists best score / lifetime coins. */
 export class ScoreManager {
   constructor() {
+    this.missions = new Missions();
     this.reset();
   }
 
@@ -17,6 +19,7 @@ export class ScoreManager {
   reset() {
     this.distance = 0;
     this.coins = 0;
+    this.jumps = 0; // obstacles jumped over this run
   }
 
   addDistance(d) {
@@ -24,6 +27,9 @@ export class ScoreManager {
   }
   addCoin() {
     this.coins++;
+  }
+  addJumps(n) {
+    this.jumps += n;
   }
 
   get score() {
@@ -36,6 +42,8 @@ export class ScoreManager {
     const isRecord = score > this.best;
     if (isRecord) Save.data.best = score;
     Save.data.totalCoins = this.totalCoins + this.coins;
+    Save.data.lifetimeCoins = (Save.data.lifetimeCoins || 0) + this.coins;
+    this.missions.addRun({ coins: this.coins, distance: Math.floor(this.distance), jumps: this.jumps });
     Save.data.bestDistance = Math.max(Save.data.bestDistance || 0, Math.floor(this.distance));
     Save.save();
     return { score, distance: Math.floor(this.distance), coins: this.coins, best: this.best, isRecord };

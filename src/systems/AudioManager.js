@@ -17,7 +17,8 @@ const CAUGHT_URL = `${import.meta.env.BASE_URL}Audio/Caught.mpeg`;
 export class AudioManager {
   constructor() {
     this.ctx = null;
-    this.enabled = Save.data.sound !== false;
+    this.musicOn = Save.data.music !== false;
+    this.sfxOn = Save.data.sfx !== false;
     this.lastStepSfx = 0;
     this.themeMode = 'menu';
     this.themeBuf = null;
@@ -51,7 +52,7 @@ export class AudioManager {
         return;
       }
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.enabled ? 0.9 : 0;
+      this.master.gain.value = this.sfxOn ? 0.9 : 0;
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.ratio.value = 6;
@@ -59,7 +60,7 @@ export class AudioManager {
       comp.connect(this.ctx.destination);
       // theme bypasses the effects compressor so it plays exactly as recorded
       this.themeGain = this.ctx.createGain();
-      this.themeGain.gain.value = this.enabled ? THEME_LEVEL[this.themeMode] : 0;
+      this.themeGain.gain.value = this.musicOn ? THEME_LEVEL[this.themeMode] : 0;
       this.themeGain.connect(this.ctx.destination);
       this._loadTheme();
       this._loadCaught();
@@ -76,18 +77,38 @@ export class AudioManager {
     this._syncTheme();
   }
 
-  setEnabled(on) {
-    this.enabled = on;
-    Save.set('sound', on);
+  /** Background music on / off (the Settings page). */
+  setMusic(on) {
+    this.musicOn = !!on;
+    Save.set('music', this.musicOn);
+    if (this.ctx) this._themeLevel(0.03);
+  }
+  /** Sound effects on / off: coins, jumps, slides, clicks, hits, the caught clip and the shot. */
+  setSfx(on) {
+    this.sfxOn = !!on;
+    Save.set('sfx', this.sfxOn);
     if (this.master) {
       this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.master.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.03);
-      this._themeLevel(0.03);
+      this.master.gain.setTargetAtTime(this.sfxOn ? 0.9 : 0, this.ctx.currentTime, 0.03);
+    }
+    if (!this.sfxOn && this.caughtSrc) {
+      try {
+        this.caughtSrc.stop();
+      } catch (e) {
+        /* already finished */
+      }
+      this.caughtSrc = null;
     }
   }
-  toggle() {
-    this.setEnabled(!this.enabled);
-    return this.enabled;
+  /** Pause-menu shortcut: everything on, or everything off. */
+  get anySound() {
+    return this.musicOn || this.sfxOn;
+  }
+  toggleAll() {
+    const on = !this.anySound;
+    this.setMusic(on);
+    this.setSfx(on);
+    return on;
   }
 
   /* ------------------------------------------------------------- theme */
@@ -119,7 +140,7 @@ export class AudioManager {
    * hold the shot until it has finished.
    */
   caught() {
-    if (!this.caughtBuf) return 0;
+    if (!this.caughtBuf || !this.sfxOn) return 0;
     if (this._ready()) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.caughtBuf;
@@ -157,7 +178,7 @@ export class AudioManager {
 
   _themeLevel(tc) {
     if (!this.themeGain) return;
-    const v = !this.enabled ? 0 : this.themeDuck ? THEME_DUCK : THEME_LEVEL[this.themeMode];
+    const v = !this.musicOn ? 0 : this.themeDuck ? THEME_DUCK : THEME_LEVEL[this.themeMode];
     this.themeGain.gain.setTargetAtTime(v, this.ctx.currentTime, tc);
   }
 
@@ -220,7 +241,7 @@ export class AudioManager {
   }
 
   _ready() {
-    return this.ctx && this.enabled && this.ctx.state === 'running';
+    return this.ctx && this.sfxOn && this.ctx.state === 'running';
   }
 
   /* --------------------------------------------------------------- sfx */

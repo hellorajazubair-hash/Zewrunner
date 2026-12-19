@@ -6,11 +6,21 @@ const defaults = {
   best: 0,
   totalCoins: 0,
   bestDistance: 0,
-  sound: true,
+  // settings page (kept when progress is reset)
+  music: true,
+  sfx: true,
+  playerName: 'Zewrunner Player',
+  // lifetime coins collected (the spendable balance is totalCoins); null = migrate from an older save
+  lifetimeCoins: null,
   // character shop (see systems/CharacterShop.js)
   unlockedCharacters: ['simple'],
   equippedCharacter: 'simple',
+  // missions (see systems/Missions.js)
+  missions: null,
 };
+
+/** Progress that "Reset progress" clears; settings and the player name are preserved. */
+export const PROGRESS_KEYS = ['best', 'totalCoins', 'bestDistance', 'lifetimeCoins', 'unlockedCharacters', 'equippedCharacter', 'missions'];
 
 /** LocalStorage-backed persistent data (best score, coins, settings). */
 export const Save = {
@@ -18,7 +28,16 @@ export const Save = {
   load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) this.data = { ...defaults, ...JSON.parse(raw) };
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        this.data = { ...defaults, ...parsed };
+        // older saves had a single sound switch: it becomes both music and sound effects
+        if (parsed.sound === false && parsed.music === undefined && parsed.sfx === undefined) {
+          this.data.music = false;
+          this.data.sfx = false;
+        }
+        delete this.data.sound;
+      }
     } catch (e) {
       this.data = { ...defaults };
     }
@@ -33,6 +52,15 @@ export const Save = {
   },
   set(key, value) {
     this.data[key] = value;
+    this.save();
+  },
+  /** Clear saved progress only (coins, best score, characters, missions); keeps settings + name. */
+  resetProgress() {
+    for (const k of PROGRESS_KEYS) {
+      const d = defaults[k];
+      this.data[k] = Array.isArray(d) ? [...d] : d;
+    }
+    this.data.lifetimeCoins = 0;
     this.save();
   },
 };

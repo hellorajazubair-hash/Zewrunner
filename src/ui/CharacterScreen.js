@@ -1,7 +1,6 @@
 import './characters.css';
 import { CHARACTERS, VIEWS, VIEW_LABELS, getCharacter } from '../characters/CharacterConfig.js';
 import { formatNumber } from '../utils/helpers.js';
-import { wireSoon } from './soon.js';
 
 const COIN = `<svg class="cs-coin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#ffc728" stroke="#e59400" stroke-width="3"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#ffe27a" stroke-width="2.4"/><path d="M16 10.5l1.7 3.6 3.9.5-2.9 2.7.8 3.9L16 19.2l-3.5 2 .8-3.9-2.9-2.7 3.9-.5z" fill="#e59400"/></svg>`;
 const LOCK = `<svg class="cs-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.4" fill="currentColor"/><path d="M8 10.5V8a4 4 0 018 0v2.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
@@ -46,7 +45,7 @@ export class CharacterScreen {
         <header class="cs-head">
           <button class="cs-back" type="button" aria-label="Back to main menu">${BACK}<span>BACK</span></button>
           <h1 class="cs-title"><i class="cs-star" aria-hidden="true">✦</i><span>CHARACTER COLLECTION</span><i class="cs-star" aria-hidden="true">✦</i></h1>
-          <div class="cs-balance" aria-live="polite" aria-label="Coin balance">${COIN}<b class="cs-coins">0</b><button class="cs-plus soon" type="button" data-soon data-soon-side="left" aria-label="Get more coins (coming soon)">+</button><i class="cs-float"></i></div>
+          <div class="cs-balance" aria-live="polite" aria-label="Coin balance">${COIN}<b class="cs-coins">0</b><i class="cs-float"></i></div>
         </header>
         <div class="cs-body">
           <section class="cs-preview" aria-label="Selected character">
@@ -151,7 +150,6 @@ export class CharacterScreen {
       card.addEventListener('click', () => this.select(id));
     }
     this.viewBtns.forEach((b) => b.addEventListener('click', () => this.setView(+b.dataset.i)));
-    wireSoon(this.root, () => this.h.sfx('select'));
     this.el.prev.addEventListener('click', () => this.stepView(-1));
     this.el.next.addEventListener('click', () => this.stepView(1));
     this.el.back.addEventListener('click', () => this.requestBack());

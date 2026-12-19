@@ -22,6 +22,12 @@ import { Save, isTouchDevice } from '../utils/helpers.js';
 import { CharacterShop } from '../systems/CharacterShop.js';
 import { getCharacter } from '../characters/CharacterConfig.js';
 import { CharacterScreen } from '../ui/CharacterScreen.js';
+import { SettingsPage } from '../ui/pages/SettingsPage.js';
+import { HowToPlayPage } from '../ui/pages/HowToPlayPage.js';
+import { MissionsPage } from '../ui/pages/MissionsPage.js';
+import { ProfilePopup } from '../ui/pages/ProfilePopup.js';
+import { JumpTracker } from '../systems/JumpTracker.js';
+import { Stats, cleanName, DEFAULT_NAME } from '../systems/Stats.js';
 import { Q } from './Quality.js';
 import { clamp, damp, smoothstep } from '../utils/math.js';
 
@@ -44,6 +50,8 @@ export class Game {
     this.player = new Player(this.scene);
     this.shop = new CharacterShop();
     this.player.setVariant(this.shop.equippedId); // cosmetic outfit chosen in the character collection
+    Stats.migrate();
+    if (!cleanName(Save.data.playerName)) Save.set('playerName', DEFAULT_NAME);
     this.chase = new ChaseManager(this.scene, this.player);
     this.coins = new CoinManager(this.scene, this.envMap);
     this.powerUps = new PowerUpManager(this.scene);
@@ -79,6 +87,8 @@ export class Game {
       menu: () => this.toMenu(),
       toggleSound: () => this.toggleSound(),
       characters: () => this.openCharacters(),
+      openPage: (name) => this.openPage(name),
+      openProfile: () => this.openProfile(),
       click: () => {
         this.audio.unlock();
         this.audio.click();
@@ -92,7 +102,35 @@ export class Game {
       onChange: () => this.ui.menu.setStats(this.score.best, this.score.totalCoins),
       sfx: (kind) => this._charSfx(kind),
     });
-    this.ui.setSound(this.audio.enabled);
+    // settings / how to play / missions pages + the profile popup
+    this.menuPage = null; // 'settings' | 'howto' | 'missions' | 'profile' while one is open over the menu
+    const click = () => {
+      this.audio.unlock();
+      this.audio.click();
+    };
+    this.pages = {
+      settings: new SettingsPage({ audio: this.audio, onBack: () => this.closePage(), onReset: () => this.resetProgress(), sfx: click }),
+      howto: new HowToPlayPage({ onBack: () => this.closePage() }),
+      missions: new MissionsPage({
+        missions: this.score.missions,
+        coins: () => this.score.totalCoins,
+        onBack: () => this.closePage(),
+        onClaim: () => {
+          this.audio.unlock();
+          this.audio.powerup();
+        },
+      }),
+    };
+    this.profile = new ProfilePopup({
+      onClose: () => this.closeProfile(),
+      onRename: (name) => {
+        Save.set('playerName', name);
+        this.ui.setName(name);
+      },
+      sfx: click,
+    });
+    this.ui.setName(Save.data.playerName);
+    this.ui.setSound(this.audio.anySound);
     this._applyOutfit(this.shop.equippedId);
     this.ui.showMenu(this.score.best, this.score.totalCoins);
 
@@ -225,7 +263,7 @@ export class Game {
 
   play() {
     this.audio.unlock();
-    if (!this.state.is(State.MENU) || this.charactersOpen) return;
+    if (!this.state.is(State.MENU) || this.pageOpen) return;
     this._resetRun();
     this.state.set(State.PLAYING);
     this.ui.showHud(this.score.best);
@@ -268,7 +306,7 @@ export class Game {
   /* ------------------------------------------- character collection */
   openCharacters() {
     this.audio.unlock();
-    if (!this.state.is(State.MENU) || this.charactersOpen) return;
+    if (!this.state.is(State.MENU) || this.pageOpen) return;
     this.charactersOpen = true; // gameplay input stays disabled behind the page
     this.charScreen.open();
     this.ui.showCharacters();
@@ -278,7 +316,54 @@ export class Game {
   _applyOutfit(id) {
     this.player.setVariant(id);
     const c = getCharacter(id);
-    if (c) this.ui.setAvatar(c.images.front);
+    if (c) {
+      this.ui.setAvatar(c.images.front);
+      if (this.profile) this.profile.setAvatar(c.images.front);
+    }
+  }
+
+  /* ------------------------------------- settings / how to play / missions / profile */
+  get pageOpen() {
+    return this.charactersOpen || this.menuPage !== null;
+  }
+
+  openPage(name) {
+    this.audio.unlock();
+    const page = this.pages[name];
+    if (!page || !this.state.is(State.MENU) || this.pageOpen) return;
+    this.menuPage = name; // gameplay input stays disabled behind the page
+    page.open();
+    this.ui.showPage(name);
+  }
+
+  closePage() {
+    const page = this.pages[this.menuPage];
+    if (!page) return;
+    this.menuPage = null;
+    page.close();
+    this.ui.showMenu(this.score.best, this.score.totalCoins);
+  }
+
+  openProfile() {
+    this.audio.unlock();
+    if (!this.state.is(State.MENU) || this.pageOpen) return;
+    this.menuPage = 'profile';
+    this.profile.open();
+  }
+
+  closeProfile() {
+    if (this.menuPage !== 'profile') return;
+    this.menuPage = null;
+    this.profile.close();
+  }
+
+  /** Settings > Reset progress (already confirmed by the player). Settings and the name are kept. */
+  resetProgress() {
+    Save.resetProgress();
+    this.shop.sanitize();
+    this.score.missions.sanitize();
+    this._applyOutfit(this.shop.equippedId);
+    this.ui.menu.setStats(this.score.best, this.score.totalCoins);
   }
 
   closeCharacters() {
@@ -297,7 +382,7 @@ export class Game {
 
   toggleSound() {
     this.audio.unlock();
-    const on = this.audio.toggle();
+    const on = this.audio.toggleAll();
     this.ui.setSound(on);
     if (on) this.audio.click();
   }
@@ -344,7 +429,7 @@ export class Game {
       else if (this.state.is(State.PAUSED)) this.resume();
       return;
     }
-    if (this.charactersOpen) return; // the collection page owns the keyboard / touch
+    if (this.pageOpen) return; // a menu page or the profile popup owns the keyboard / touch
     if (this.state.is(State.MENU) && action === 'jump') {
       this.play(); // Space / Up / W also start the game from the menu
       return;
@@ -517,6 +602,10 @@ export class Game {
     if (this.player.invulnerable <= 0) {
       const hit = CollisionSystem.checkObstacles(this.player, this.obstacles.active);
       if (hit) this._handleCollision(hit);
+    }
+    if (this.state.is(State.PLAYING)) {
+      const jumped = JumpTracker.update(this.player, this.obstacles.active, pb);
+      if (jumped) this.score.addJumps(jumped);
     }
 
     if (this.state.is(State.PLAYING)) this.chase.update(dt, v);

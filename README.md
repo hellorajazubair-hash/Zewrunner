@@ -46,7 +46,11 @@ Tips: pressing *down* while airborne drops you fast and slides on landing. A jum
 * Third-person chase camera with speed-based FOV, bob, jump lift, impact shake, a cinematic swing from the menu shot into the gameplay shot, and a pulled-back framing for portrait phones.
 * Particles (coin sparkles, dust, debris, shield pop), speed lines, damage vignette.
 * Sound effects are synthesised with the Web Audio API. The music is the supplied `public/Audio/Game-Theme.mpeg`, played unmodified in an endless loop: loud on the menu, a little quieter during play, and restarted from the beginning each time you return to the menu. Audio only starts after the first click/key/touch (browser autoplay rules); the game works with sound off.
-* **Menu & collection UI** – the main menu and the character page are styled after the reference screenshots in `public/Characters/Map/` (`Main-Menu.jpeg`, `Characters-page.jpeg`): gold-rimmed navy panels, a two-tone ZEW RUNNER logo, a glossy PLAY button and a spotlight stage for the character preview (`src/ui/menu.css`, `src/ui/characters.css`). Options that are not built yet (profile/level, gems, settings gear, trophy, SHOP, MISSIONS, UPGRADES, DOG / PETS and the coin "+" buttons) are disabled and flash a **COMING SOON** label when clicked (`src/ui/soon.js`). The level, XP and gem readouts are static placeholders.
+* **Menu & collection UI** – the main menu and the character page are styled after the reference screenshots in `public/Characters/Map/` (`Main-Menu.jpeg`, `Characters-page.jpeg`): gold-rimmed navy panels, a two-tone ZEW RUNNER logo, a glossy PLAY button and a spotlight stage for the character preview (`src/ui/menu.css`, `src/ui/characters.css`). Only working options are on the menu: PLAY, CHARACTERS, MISSIONS, HOW TO PLAY, the Settings gear and the profile card.
+* **Settings** – separate Music and Sound Effects switches (saved), the real keyboard / swipe controls, and Reset progress behind a confirmation (clears coins, unlocked characters, best score and missions; keeps your audio settings and player name).
+* **How to play** – four cards (move, jump, slide, coins) plus the chaser warning, matching the real controls.
+* **Missions** – three cumulative missions (collect 500 coins → 500, run 1,000 m → 750, jump 20 obstacles → 1,000). Progress is added when a run ends, is saved, and each reward can be claimed once into the normal coin balance (`src/systems/Missions.js`; jumps are counted by `src/systems/JumpTracker.js`).
+* **Profile popup** – the profile card opens a small popup with the equipped character's face, an editable player name (1–16 characters, saved), best score, lifetime coins collected and characters unlocked. Pages: `src/ui/pages/`, `src/ui/pages.css`.
 * Menus: start screen, HUD, pause menu, "CAUGHT!" game-over screen, all HTML/CSS overlays. Desktop + mobile (portrait and landscape).
 * Game states `MENU → PLAYING ⇄ PAUSED → GAME_OVER → PLAYING/MENU` enforced by a small state machine; a single `requestAnimationFrame` loop with clamped delta time; auto-pause when the tab is hidden; adaptive resolution if the device can't hold ~40 fps.
 
@@ -63,7 +67,7 @@ src/characters/       Humanoid rig builder, MainCharacter, Villain (chaser), Pla
 src/systems/          Input, Collision, ObstacleManager, CoinManager, PowerUpManager,
                       ChaseManager, ScoreManager, AudioManager, ParticleManager
 src/camera/           CameraController
-src/ui/               UIManager, hud, menu (+menu.css), CharacterScreen (+characters.css), soon ("Coming soon" labels), gameOver
+src/ui/               UIManager, hud, menu (+menu.css), CharacterScreen (+characters.css), pages/ (Settings, HowToPlay, Missions, ProfilePopup), gameOver
 src/utils/            math, helpers (storage), GeoBuilder (merged vertex-colour geometry)
 ```
 

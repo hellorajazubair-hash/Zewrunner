@@ -1,0 +1,522 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+
+import { CONFIG, COLORS } from './GameConfig.js';
+import { GameState, State } from './GameState.js';
+import { GameLoop } from './GameLoop.js';
+import { World } from '../world/World.js';
+import { makeSkyTexture } from '../world/Textures.js';
+import { Player } from '../characters/Player.js';
+import { ChaseManager } from '../systems/ChaseManager.js';
+import { ObstacleManager } from '../systems/ObstacleManager.js';
+import { CoinManager } from '../systems/CoinManager.js';
+import { PowerUpManager } from '../systems/PowerUpManager.js';
+import { ParticleManager, SpeedLines } from '../systems/ParticleManager.js';
+import { CollisionSystem } from '../systems/CollisionSystem.js';
+import { ScoreManager } from '../systems/ScoreManager.js';
+import { AudioManager } from '../systems/AudioManager.js';
+import { InputManager } from '../systems/InputManager.js';
+import { CameraController } from '../camera/CameraController.js';
+import { UIManager } from '../ui/UIManager.js';
+import { Save, isTouchDevice } from '../utils/helpers.js';
+import { Q } from './Quality.js';
+import { clamp, damp, smoothstep } from '../utils/math.js';
+
+const S = CONFIG.speed;
+const CH = CONFIG.chase;
+
+export class Game {
+  constructor(canvas) {
+    Save.load();
+    this.canvas = canvas;
+    this._initRenderer();
+    this._initScene();
+
+    this.state = new GameState();
+    this.score = new ScoreManager();
+    this.audio = new AudioManager();
+
+    // world + actors
+    this.world = new World(this.scene);
+    this.player = new Player(this.scene);
+    this.chase = new ChaseManager(this.scene, this.player);
+    this.coins = new CoinManager(this.scene, this.envMap);
+    this.powerUps = new PowerUpManager(this.scene);
+    this.obstacles = new ObstacleManager(this.scene, this.coins, this.powerUps);
+    this.particles = new ParticleManager(this.scene);
+    this.speedLines = new SpeedLines(this.scene);
+    this.cam = new CameraController(this.camera);
+
+    // run state
+    this.speed = 0;
+    this.introT = 0;
+    this.speedMul = 1;
+    this.magnetT = 0;
+    this.shieldOn = false;
+    this.combo = 0;
+    this.comboT = 0;
+    this.overT = 0;
+    this.overShown = false;
+    this.result = null;
+    this._pb = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 };
+    this._errors = 0;
+
+    this.player.onEvent = (type, v) => this._onPlayerEvent(type, v);
+    this._onCollectCoin = (x, y, z) => this._collectCoin(x, y, z);
+    this._onCollectPower = (kind, x, y, z) => this._collectPower(kind, x, y, z);
+
+    // UI + input
+    this.ui = new UIManager({
+      play: () => this.play(),
+      pause: () => this.pause(),
+      resume: () => this.resume(),
+      restart: () => this.restart(),
+      menu: () => this.toMenu(),
+      toggleSound: () => this.toggleSound(),
+      click: () => {
+        this.audio.unlock();
+        this.audio.click();
+      },
+    });
+    this.ui.setSound(this.audio.enabled);
+    this.ui.showMenu(this.score.best, this.score.totalCoins);
+
+    this.input = new InputManager(document.getElementById('app'), (a) => this._onAction(a));
+
+    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 150));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state.is(State.PLAYING)) this.pause();
+    });
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (this.state.is(State.PLAYING)) this.pause();
+    });
+
+    this.resize();
+    this._prewarm();
+    this.cam.setMode('menu', true);
+    this.loop = new GameLoop((dt) => this._tick(dt));
+    this.loop.start();
+  }
+
+  /* ------------------------------------------------------------ setup */
+  _initRenderer() {
+    const coarse = isTouchDevice();
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: Q.aa,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.dpr));
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = Q.shadowType;
+    this.shadowSize = Q.shadow;
+  }
+
+  _initScene() {
+    this.scene = new THREE.Scene();
+    const sky = makeSkyTexture();
+    this.scene.background = sky;
+    this.scene.fog = new THREE.Fog(COLORS.fog, 50, 175);
+    this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 420);
+
+    const hemi = new THREE.HemisphereLight(0xdde5ec, 0x9a8a70, 1.25);
+    this.scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfff3e0, 1.45);
+    sun.position.set(-14, 26, 10);
+    sun.target.position.set(0, 0, -16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(this.shadowSize, this.shadowSize);
+    const sc = sun.shadow.camera;
+    sc.left = -13;
+    sc.right = 13;
+    sc.top = 36;
+    sc.bottom = -36;
+    sc.near = 1;
+    sc.far = 90;
+    sun.shadow.radius = 3;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
+    this.scene.add(sun, sun.target);
+
+    // environment map for the metallic coins only
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // image-based light for every PBR material: the overcast sky itself
+    const skyEnv = new THREE.CanvasTexture(sky.image);
+    skyEnv.colorSpace = THREE.SRGBColorSpace;
+    skyEnv.mapping = THREE.EquirectangularReflectionMapping;
+    this.scene.environment = pmrem.fromEquirectangular(skyEnv).texture;
+    this.scene.environmentIntensity = Q.envI;
+    skyEnv.dispose();
+    pmrem.dispose();
+  }
+
+  /** Build + compile everything once so the first obstacles don't hitch. */
+  _prewarm() {
+    const om = this.obstacles;
+    const types = ['crate', 'crateStack', 'drums', 'barbwire', 'overhead', 'handcart', 'logs', 'locker', 'hurdle', 'barrelStack', 'woodWall', 'swingLog', 'shed1', 'shed2', 'shed3', 'wagon'];
+    const tmp = [];
+    for (const t of types) {
+      const m = om._acquire(t, 0);
+      m.position.set(0, 0, 50);
+      tmp.push({ type: t, mesh: m });
+    }
+    this.powerUps.pool.magnet.forEach((m) => (m.visible = true));
+    this.powerUps.pool.shield.forEach((m) => (m.visible = true));
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch (e) {
+      console.warn('shader precompile skipped', e);
+    }
+    this.powerUps.pool.magnet.forEach((m) => (m.visible = false));
+    this.powerUps.pool.shield.forEach((m) => (m.visible = false));
+    for (const t of tmp) {
+      t.mesh.visible = false;
+      om.pools.get(t.mesh.userData.poolKey).push(t.mesh);
+    }
+  }
+
+  resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.cam.resize(w / h);
+  }
+
+  /* ------------------------------------------------------ state changes */
+  _resetRun() {
+    this.score.reset();
+    this.player.reset();
+    this.chase.reset();
+    this.obstacles.reset();
+    this.coins.clear();
+    this.powerUps.clear();
+    this.particles.clear();
+    this.speed = 0;
+    this.introT = 0;
+    this.speedMul = 1;
+    this.magnetT = 0;
+    this.shieldOn = false;
+    this.combo = 0;
+    this.comboT = 0;
+    this.overT = 0;
+    this.overShown = false;
+    this.result = null;
+  }
+
+  play() {
+    this.audio.unlock();
+    if (!this.state.is(State.MENU)) return;
+    this._resetRun();
+    this.state.set(State.PLAYING);
+    this.ui.showHud(this.score.best);
+    this.cam.setMode('follow');
+    this.audio.startMusic();
+  }
+
+  restart() {
+    this.audio.unlock();
+    if (this.state.is(State.PLAYING) || this.state.is(State.MENU)) return;
+    this.ui.curtain();
+    this._resetRun();
+    this.state.set(State.PLAYING);
+    this.ui.showHud(this.score.best);
+    this.cam.setMode('follow', true);
+    this.audio.stopMusic();
+    this.audio.startMusic();
+  }
+
+  pause() {
+    if (!this.state.set(State.PAUSED)) return;
+    this.ui.showPause();
+    this.audio.pauseMusic();
+  }
+
+  resume() {
+    if (!this.state.set(State.PLAYING)) return;
+    this.ui.hidePause();
+    this.audio.resumeMusic();
+  }
+
+  toMenu() {
+    const wasPlaying = !this.state.is(State.MENU);
+    if (!wasPlaying) return;
+    if (!this.state.set(State.MENU)) return;
+    this.ui.curtain();
+    this._resetRun();
+    this.audio.stopMusic();
+    this.cam.setMode('menu', true);
+    this.ui.showMenu(this.score.best, this.score.totalCoins);
+  }
+
+  toggleSound() {
+    this.audio.unlock();
+    const on = this.audio.toggle();
+    this.ui.setSound(on);
+    if (on) this.audio.click();
+  }
+
+  /**
+   * One life: any unshielded collision ends the run. The runner stumbles, the
+   * chaser runs up, aims and fires (see _fireShot); the result screen follows.
+   */
+  _gameOver() {
+    if (!this.state.set(State.GAME_OVER)) return;
+    this.chase.caught = true;
+    this.player.stumble(1);
+    this.result = this.score.finish();
+    this.overT = 0;
+    this.overShown = false;
+    this.shotFired = false;
+    this.shotAt = 0;
+    this.audio.stopMusic();
+    this.audio.hit();
+    this.cam.addShake(1.0);
+    this.ui.damage();
+  }
+
+  _fireShot() {
+    this.shotFired = true;
+    this.shotAt = this.overT;
+    const muzzle = this.chase.guard.fire();
+    this.player.fall();
+    this.audio.gunshot();
+    this.audio.gameOver();
+    this.cam.addShake(1.8);
+    this.ui.damage();
+    this.ui.shotFlash();
+    this.particles.poof(muzzle.x, muzzle.y, muzzle.z, [0xffe9a8, 0xbdbdbd, 0x8a8a8a]);
+  }
+
+  /* --------------------------------------------------------------- input */
+  _onAction(action) {
+    if (action === 'pause') {
+      if (this.state.is(State.PLAYING)) this.pause();
+      else if (this.state.is(State.PAUSED)) this.resume();
+      return;
+    }
+    if (this.state.is(State.MENU) && action === 'jump') {
+      this.play(); // Space / Up / W also start the game from the menu
+      return;
+    }
+    if (!this.state.is(State.PLAYING)) return;
+    this.audio.unlock();
+    switch (action) {
+      case 'left':
+        this.player.moveLane(-1);
+        break;
+      case 'right':
+        this.player.moveLane(1);
+        break;
+      case 'jump':
+        this.player.jump();
+        break;
+      case 'slide':
+        this.player.slide();
+        break;
+      default:
+    }
+  }
+
+  _onPlayerEvent(type) {
+    if (!this.state.is(State.PLAYING)) return;
+    switch (type) {
+      case 'jump':
+        this.audio.jump();
+        this.particles.dust(this.player.x, 0.2);
+        break;
+      case 'land':
+        this.audio.land();
+        this.particles.dust(this.player.x, 0.2);
+        break;
+      case 'slide':
+        this.audio.slide();
+        this.particles.dust(this.player.x, 0.4);
+        break;
+      case 'lane':
+        this.audio.lane();
+        break;
+      case 'step':
+        this.audio.footstep();
+        break;
+      default:
+    }
+  }
+
+  /* ------------------------------------------------------------ pickups */
+  _collectCoin(x, y, z) {
+    this.score.addCoin();
+    this.particles.sparkle(x, y, z);
+    this.combo = this.comboT > 0 ? this.combo + 1 : 0;
+    this.comboT = 0.4;
+    this.audio.coin(this.combo);
+  }
+
+  _collectPower(kind, x, y, z) {
+    this.audio.powerup();
+    if (kind === 'magnet') {
+      this.magnetT = CONFIG.powerUps.magnetTime;
+      this.player.setMagnet(true);
+      this.ui.toast('COIN MAGNET!', '#ff6b81');
+      this.particles.poof(x, y, z, [0xff4d6d, 0xffb3c1, 0xffffff]);
+    } else {
+      this.shieldOn = true;
+      this.player.setShield(true);
+      this.ui.toast('SHIELD!', '#4fc3ff');
+      this.particles.poof(x, y, z, [0x4fc3ff, 0xbfe8ff, 0xffffff]);
+    }
+  }
+
+  /* ----------------------------------------------------------- collisions */
+  _handleCollision(hit) {
+    const p = this.player;
+    const o = hit.obstacle;
+    const dir = o.x >= p.x ? 1 : -1;
+
+    if (this.shieldOn) {
+      this.shieldOn = false;
+      p.setShield(false);
+      p.invulnerable = 0.9;
+      this.obstacles.knockAway(o, dir);
+      this.particles.poof(p.x, 1, 0);
+      this.particles.debris(o.x, 1, o.z);
+      this.audio.shieldBreak();
+      this.cam.addShake(0.5);
+      this.ui.toast('SHIELD BROKEN', '#4fc3ff');
+      return;
+    }
+
+    this.audio.hit();
+    this.ui.damage();
+    this.combo = 0;
+    // one chance: hitting anything (head-on or clipping a flank) is fatal
+    if (!hit.side) {
+      this.obstacles.knockAway(o, dir || 1);
+      this.particles.debris(o.x, 1, o.z);
+    }
+    this.speedMul = 0.55;
+    this._gameOver();
+  }
+
+  /* ---------------------------------------------------------------- loop */
+  _tick(dt) {
+    try {
+      this._update(dt);
+      this.renderer.render(this.scene, this.camera);
+      this._errors = 0;
+    } catch (err) {
+      console.error('[Zewrunner] frame error', err);
+      if (++this._errors > 20) {
+        this.loop.stop();
+        const el = document.getElementById('fatal');
+        document.getElementById('fatal-msg').textContent = 'Something went wrong. Please reload the page.';
+        el.classList.add('show');
+      }
+    }
+  }
+
+  _update(dt) {
+    switch (this.state.current) {
+      case State.MENU:
+        this._updateMenu(dt);
+        break;
+      case State.PLAYING:
+        this._updatePlaying(dt);
+        break;
+      case State.GAME_OVER:
+        this._updateGameOver(dt);
+        break;
+      case State.PAUSED:
+        // everything is frozen: no world, actor, timer or particle updates
+        this.cam.update(dt, this.player, 0, true);
+        break;
+      default:
+    }
+  }
+
+  _updateMenu(dt) {
+    this.world.update(dt, S.menu);
+    this.player.updateMenu(dt);
+    this.chase.updateMenu(dt);
+    this.speedLines.update(dt, 0, 0);
+    this.cam.update(dt, this.player, 0);
+  }
+
+  _targetSpeed() {
+    return Math.min(S.max, S.start + this.score.distance * S.gain);
+  }
+
+  _updatePlaying(dt) {
+    this.introT += dt;
+    const ramp = smoothstep(0, S.intro, this.introT);
+    this.speedMul = damp(this.speedMul, 1, 1.6, dt);
+    this.speed = this._targetSpeed() * (0.18 + 0.82 * ramp);
+    const v = this.speed * this.speedMul;
+    const speedFactor = clamp((v - S.start) / (S.max - S.start), 0, 1);
+
+    this.score.addDistance(v * dt);
+    this.comboT -= dt;
+    this.world.update(dt, v);
+    this.player.update(dt, v);
+    this.obstacles.update(dt, v, this.score.distance, true);
+
+    const pb = this.player.getBounds(this._pb);
+    this.coins.update(dt, v, this.player, this.magnetT > 0, this._onCollectCoin, pb);
+    this.powerUps.update(dt, v, this.player, pb, this._onCollectPower);
+
+    if (this.player.invulnerable <= 0) {
+      const hit = CollisionSystem.checkObstacles(this.player, this.obstacles.active);
+      if (hit) this._handleCollision(hit);
+    }
+
+    if (this.state.is(State.PLAYING)) this.chase.update(dt, v);
+
+    // power-up timers
+    if (this.magnetT > 0) {
+      this.magnetT -= dt;
+      if (this.magnetT <= 0) {
+        this.magnetT = 0;
+        this.player.setMagnet(false);
+      }
+    }
+
+    this.particles.update(dt, v);
+    this.speedLines.update(dt, v, smoothstep(0.35, 1, speedFactor) * ramp);
+    this.audio.setIntensity(speedFactor);
+    this.cam.update(dt, this.player, speedFactor);
+
+    this.ui.updateHud({
+      score: this.score.score,
+      distance: this.score.distance,
+      coins: this.score.coins,
+      pressure: this.chase.pressure,
+      magnetLeft: this.magnetT,
+      magnetMax: CONFIG.powerUps.magnetTime,
+      shield: this.shieldOn,
+    });
+  }
+
+  _updateGameOver(dt) {
+    this.overT += dt;
+    this.speed = damp(this.speed, 0, 3.2, dt);
+    const v = this.speed * this.speedMul;
+    this.world.update(dt, v);
+    this.player.update(dt, v);
+    this.obstacles.update(dt, v, this.score.distance, false);
+    this.coins.update(dt, v, this.player, false, null, null);
+    this.powerUps.update(dt, v, this.player, null, null);
+    const fired = this.chase.updateCaught(dt, v);
+    if (!this.shotFired && (fired || this.overT > 2.8)) this._fireShot();
+    this.particles.update(dt, v);
+    this.speedLines.update(dt, v, 0);
+    this.cam.update(dt, this.player, 0);
+    if (!this.overShown && this.shotFired && this.overT - this.shotAt > 1.4) {
+      this.overShown = true;
+      this.ui.showGameOver(this.result);
+    }
+  }
+}

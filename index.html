@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0e1330" />
+    <meta name="description" content="Zewrunner - a 3D endless runner. Run fast. Dodge everything. Collect it all." />
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="icons/icon-64.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Zewrunner</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Zewrunner game view"></canvas>
+
+      <div id="ui">
+        <div id="damage-flash"></div>
+        <div id="shot-flash"></div>
+
+        <!-- ============================ HUD ============================ -->
+        <section id="hud" class="hud" aria-live="off">
+          <div class="hud-top">
+            <button id="btn-pause" class="icon-btn" aria-label="Pause">
+              <svg viewBox="0 0 24 24" width="26" height="26"><rect x="5" y="4" width="5" height="16" rx="1.6" fill="currentColor" /><rect x="14" y="4" width="5" height="16" rx="1.6" fill="currentColor" /></svg>
+            </button>
+            <div class="hud-center">
+              <div class="hud-score" id="hud-score">0</div>
+              <div class="hud-dist"><span id="hud-dist">0</span><small>m</small></div>
+              <div class="hud-best" id="hud-best">BEST 0</div>
+            </div>
+            <div class="coin-chip" id="coin-chip">
+              <svg class="coin-ico" viewBox="0 0 32 32" width="30" height="30"><circle cx="16" cy="16" r="14" fill="#ffc728" stroke="#e59400" stroke-width="3" /><circle cx="16" cy="16" r="8.5" fill="none" stroke="#ffe27a" stroke-width="2.4" /><path d="M16 10.5l1.7 3.6 3.9.5-2.9 2.7.8 3.9L16 19.2l-3.5 2 .8-3.9-2.9-2.7 3.9-.5z" fill="#e59400" /></svg>
+              <span id="hud-coins">0</span>
+            </div>
+          </div>
+
+          <div class="hud-sub">
+            <div class="chase" id="chase">
+              <svg class="chase-ico" viewBox="0 0 32 32" width="26" height="26"><path d="M7 14c0-5 4-8 9-8s9 3 9 8v2H7z" fill="#2b3a67" /><rect x="5" y="13" width="22" height="4" rx="2" fill="#0f1424" /><circle cx="16" cy="9.5" r="2.2" fill="#ffd54a" /><circle cx="16" cy="21" r="6.5" fill="#e8a98a" /><rect x="11.5" y="19.5" width="9" height="2.2" rx="1.1" fill="#2b1d14" /></svg>
+              <div class="chase-bar"><i id="chase-fill"></i></div>
+              <span class="chase-label" id="chase-label">CHASE</span>
+            </div>
+            <div class="powerups">
+              <div class="pu pu-magnet" id="pu-magnet">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 20v-8a7 7 0 0114 0v8h-4.5v-8a2.5 2.5 0 00-5 0v8z" fill="#ff4d6d" /><rect x="5" y="17" width="4.5" height="3.2" fill="#eef1f4" /><rect x="14.5" y="17" width="4.5" height="3.2" fill="#eef1f4" /></svg>
+                <div class="pu-bar"><i id="pu-magnet-fill"></i></div>
+              </div>
+              <div class="pu pu-shield" id="pu-shield">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5z" fill="#2f9bff" /><path d="M12 6l4.5 1.7V11c0 2.9-1.9 5.2-4.5 6.4C9.4 16.2 7.5 13.9 7.5 11V7.7z" fill="#bfe8ff" /></svg>
+                <span>SHIELD</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================ MENU ============================ -->
+        <section id="screen-menu" class="screen show">
+          <button id="btn-sound-menu" class="icon-btn sound-btn" aria-label="Toggle sound"></button>
+
+          <div class="logo">
+            <div class="logo-line">
+              <span class="logo-track">ZEW</span>
+              <span class="logo-dash">RUNNER</span>
+            </div>
+            <div class="logo-rails"><i></i><i></i></div>
+            <p class="tagline">RUN FAST. DODGE EVERYTHING. COLLECT IT ALL.</p>
+            <p class="credit">Developed by <b>Raja Zubair</b></p>
+          </div>
+
+          <div class="menu-bottom">
+            <div class="menu-stats">
+              <div class="stat-chip">
+                <small>BEST SCORE</small>
+                <b id="menu-best">0</b>
+              </div>
+              <div class="stat-chip coins">
+                <small>TOTAL COINS</small>
+                <b><svg viewBox="0 0 32 32" width="22" height="22"><circle cx="16" cy="16" r="14" fill="#ffc728" stroke="#e59400" stroke-width="3" /><circle cx="16" cy="16" r="8" fill="none" stroke="#ffe27a" stroke-width="2.4" /></svg><span id="menu-coins">0</span></b>
+              </div>
+            </div>
+            <button id="btn-play" class="btn btn-play">
+              <svg viewBox="0 0 24 24" width="34" height="34"><path d="M7 4.5v15a1 1 0 001.5.86l12.4-7.5a1 1 0 000-1.72L8.5 3.64A1 1 0 007 4.5z" fill="currentColor" /></svg>
+              <span>PLAY</span>
+            </button>
+            <div class="controls-guide">
+              <div class="guide-desktop">
+                <span><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> Lanes</span>
+                <span><kbd>↑</kbd><kbd>W</kbd><kbd>Space</kbd> Jump</span>
+                <span><kbd>↓</kbd><kbd>S</kbd> Slide</span>
+                <span><kbd>Esc</kbd> Pause</span>
+              </div>
+              <div class="guide-touch">Swipe ← → to change lane · ↑ to jump · ↓ to slide</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================ PAUSE ============================ -->
+        <section id="screen-pause" class="screen">
+          <div class="panel">
+            <h2 class="panel-title">PAUSED</h2>
+            <button id="btn-resume" class="btn btn-primary">RESUME</button>
+            <button id="btn-restart" class="btn btn-secondary">RESTART</button>
+            <button id="btn-sound-pause" class="btn btn-secondary btn-sound"><span class="snd-ico"></span><span class="snd-label">SOUND ON</span></button>
+            <button id="btn-menu-pause" class="btn btn-ghost">MAIN MENU</button>
+          </div>
+        </section>
+
+        <!-- ============================ GAME OVER ============================ -->
+        <section id="screen-over" class="screen">
+          <div class="panel over">
+            <h2 class="over-title">CAUGHT!</h2>
+            <div class="record" id="over-record">★ NEW RECORD ★</div>
+            <div class="over-score">
+              <small>SCORE</small>
+              <b id="over-score">0</b>
+            </div>
+            <div class="over-grid">
+              <div><small>DISTANCE</small><b><span id="over-dist">0</span> m</b></div>
+              <div><small>COINS</small><b><span id="over-coins">0</span></b></div>
+              <div><small>BEST</small><b id="over-best">0</b></div>
+            </div>
+            <button id="btn-again" class="btn btn-primary">PLAY AGAIN</button>
+            <button id="btn-menu-over" class="btn btn-ghost">MAIN MENU</button>
+          </div>
+        </section>
+
+        <div id="toasts"></div>
+        <div id="curtain"></div>
+      </div>
+
+      <div id="fatal" class="fatal">
+        <div>
+          <h2>Couldn't start Zewrunner</h2>
+          <p id="fatal-msg">WebGL is required to run this game.</p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

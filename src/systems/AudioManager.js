@@ -2,29 +2,42 @@ import { Save } from '../utils/helpers.js';
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
-// Am - F - C - G, one bar each (16 steps per bar)
-const PROGRESSION = [
-  { root: 45, notes: [57, 60, 64, 67] },
-  { root: 41, notes: [57, 60, 65, 69] },
-  { root: 48, notes: [55, 60, 64, 67] },
-  { root: 43, notes: [55, 59, 62, 67] },
-];
-
 /**
- * All audio is synthesised with the Web Audio API – no asset files.
+ * Sound effects are synthesised with the Web Audio API. The game theme is the
+ * unmodified file public/Audio/Game-Theme.mpeg, looped without end: loud on
+ * the menu, a little quieter while playing, and restarted from the beginning
+ * every time the player returns to the menu.
  * The AudioContext is only created after a user gesture (autoplay policy).
  */
+const THEME_URL = `${import.meta.env.BASE_URL}Audio/Game-Theme.mpeg`;
+const THEME_LEVEL = { menu: 1.0, game: 0.4 };
+const THEME_DUCK = 0.12; // theme level while the "Caught" clip plays
+const CAUGHT_URL = `${import.meta.env.BASE_URL}Audio/Caught.mpeg`;
+
 export class AudioManager {
   constructor() {
     this.ctx = null;
     this.enabled = Save.data.sound !== false;
-    this.musicWanted = false;
-    this.musicPaused = false;
-    this.step = 0;
-    this.nextTime = 0;
-    this.timer = null;
-    this.intensity = 0;
     this.lastStepSfx = 0;
+    this.themeMode = 'menu';
+    this.themeBuf = null;
+    this.themeSrc = null;
+    this.themeDuck = false;
+    this.caughtBuf = null;
+    const grab = (url) =>
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .catch(() => null);
+    this.themeBytes = grab(THEME_URL);
+    this.caughtBytes = grab(CAUGHT_URL);
+    // the very first click / key / touch unlocks audio so the theme can start on the menu
+    const first = () => {
+      this.unlock();
+      if (this.ctx && this.ctx.state === 'running') {
+        for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.removeEventListener(ev, first, true);
+      }
+    };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, first, true);
   }
 
   /** Must be called from a user-gesture handler. */
@@ -44,9 +57,12 @@ export class AudioManager {
       comp.ratio.value = 6;
       this.master.connect(comp);
       comp.connect(this.ctx.destination);
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.32;
-      this.musicGain.connect(this.master);
+      // theme bypasses the effects compressor so it plays exactly as recorded
+      this.themeGain = this.ctx.createGain();
+      this.themeGain.gain.value = this.enabled ? THEME_LEVEL[this.themeMode] : 0;
+      this.themeGain.connect(this.ctx.destination);
+      this._loadTheme();
+      this._loadCaught();
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = 0.7;
       this.sfxGain.connect(this.master);
@@ -57,7 +73,7 @@ export class AudioManager {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    if (this.musicWanted && !this.musicPaused) this._startScheduler();
+    this._syncTheme();
   }
 
   setEnabled(on) {
@@ -66,6 +82,7 @@ export class AudioManager {
     if (this.master) {
       this.master.gain.cancelScheduledValues(this.ctx.currentTime);
       this.master.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.03);
+      this._themeLevel(0.03);
     }
   }
   toggle() {
@@ -73,84 +90,97 @@ export class AudioManager {
     return this.enabled;
   }
 
-  /* ------------------------------------------------------------- music */
-  startMusic() {
-    this.musicWanted = true;
-    this.musicPaused = false;
-    if (this.ctx) this._startScheduler();
-  }
-  stopMusic() {
-    this.musicWanted = false;
-    this._stopScheduler();
-  }
-  pauseMusic() {
-    this.musicPaused = true;
-    this._stopScheduler();
-  }
-  resumeMusic() {
-    this.musicPaused = false;
-    if (this.musicWanted && this.ctx) this._startScheduler();
-  }
-  setIntensity(v) {
-    this.intensity = v;
+  /* ------------------------------------------------------------- theme */
+  async _loadTheme() {
+    const bytes = await this.themeBytes;
+    if (!bytes || !this.ctx || this.themeBuf) return;
+    try {
+      this.themeBuf = await this.ctx.decodeAudioData(bytes.slice(0));
+    } catch (e) {
+      console.warn('[Zewrunner] could not decode the game theme', e);
+      return;
+    }
+    this._syncTheme();
   }
 
-  _startScheduler() {
-    if (this.timer || !this.ctx) return;
-    this.nextTime = this.ctx.currentTime + 0.05;
-    this.timer = setInterval(() => this._schedule(), 40);
-  }
-  _stopScheduler() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
-  }
-
-  _schedule() {
-    if (!this.ctx) return;
-    const bpm = 124 + this.intensity * 18;
-    const stepDur = 60 / bpm / 4;
-    while (this.nextTime < this.ctx.currentTime + 0.18) {
-      this._playStep(this.step, this.nextTime, stepDur);
-      this.nextTime += stepDur;
-      this.step = (this.step + 1) % 64;
+  async _loadCaught() {
+    const bytes = await this.caughtBytes;
+    if (!bytes || !this.ctx || this.caughtBuf) return;
+    try {
+      this.caughtBuf = await this.ctx.decodeAudioData(bytes.slice(0));
+    } catch (e) {
+      console.warn('[Zewrunner] could not decode the caught clip', e);
     }
   }
 
-  _playStep(step, t, dur) {
-    const bar = PROGRESSION[Math.floor(step / 16) % 4];
-    const s = step % 16;
-    // kick
-    if (s % 4 === 0) this._kick(t);
-    // hats
-    if (s % 2 === 1) this._hat(t, 0.05);
-    if (s === 4 || s === 12) this._snare(t);
-    // bass (offbeat pumping)
-    if (s % 2 === 0) this._tone(midi(bar.root - 12 + (s % 8 === 6 ? 7 : 0)), t, dur * 1.6, 'triangle', 0.3, this.musicGain);
-    // arpeggio lead
-    const pattern = [0, 2, 1, 3, 2, 1, 3, 2, 0, 2, 1, 3, 2, 3, 1, 2];
-    const n = bar.notes[pattern[s] % 4] + 12;
-    this._tone(midi(n), t, dur * 0.9, 'square', 0.07, this.musicGain, 2400);
-    if (s === 0 || s === 8) this._tone(midi(bar.notes[0]), t, dur * 7, 'sawtooth', 0.04, this.musicGain, 1200);
+  /**
+   * Play the supplied "Caught" clip (unmodified) and push the theme into the background.
+   * Returns the clip length in seconds (0 if it is not available) so the caller can
+   * hold the shot until it has finished.
+   */
+  caught() {
+    if (!this.caughtBuf) return 0;
+    if (this._ready()) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.caughtBuf;
+      src.connect(this.ctx.destination);
+      src.start(0);
+      this.caughtSrc = src;
+      this.themeDuck = true;
+      this._themeLevel(0.05);
+    }
+    return this.caughtBuf.duration;
   }
 
-  _kick(t) {
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(150, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-    g.gain.setValueAtTime(0.55, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    o.connect(g).connect(this.musicGain);
-    o.start(t);
-    o.stop(t + 0.2);
+  /** Bring the theme back up after the "Caught" clip. */
+  endCaught() {
+    this.themeDuck = false;
+    this._themeLevel(0.3);
   }
-  _hat(t, vol) {
-    this._noise(t, 0.04, vol, 7000, 'highpass', this.musicGain);
+
+  /** Switch between menu (loud) and game (a little lower); restart = play from the beginning. */
+  setTheme(mode, restart = false) {
+    this.themeMode = mode;
+    this.themeDuck = false;
+    if (this.caughtSrc) {
+      try {
+        this.caughtSrc.stop();
+      } catch (e) {
+        /* already finished */
+      }
+      this.caughtSrc = null;
+    }
+    if (restart) this._stopTheme();
+    this._syncTheme();
+    this._themeLevel(0.4);
   }
-  _snare(t) {
-    this._noise(t, 0.12, 0.2, 1800, 'bandpass', this.musicGain);
-    this._tone(190, t, 0.08, 'triangle', 0.12, this.musicGain);
+
+  _themeLevel(tc) {
+    if (!this.themeGain) return;
+    const v = !this.enabled ? 0 : this.themeDuck ? THEME_DUCK : THEME_LEVEL[this.themeMode];
+    this.themeGain.gain.setTargetAtTime(v, this.ctx.currentTime, tc);
+  }
+
+  _stopTheme() {
+    if (!this.themeSrc) return;
+    try {
+      this.themeSrc.stop();
+    } catch (e) {
+      /* already stopped */
+    }
+    this.themeSrc.disconnect();
+    this.themeSrc = null;
+  }
+
+  /** Start the looping theme if it is loaded, audio is unlocked and it is not already playing. */
+  _syncTheme() {
+    if (!this.ctx || !this.themeBuf || this.themeSrc) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.themeBuf;
+    src.loop = true;
+    src.connect(this.themeGain);
+    src.start(0);
+    this.themeSrc = src;
   }
 
   _tone(freq, t, dur, type, vol, dest, lp = 0) {

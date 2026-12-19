@@ -2,7 +2,15 @@ import * as THREE from 'three';
 
 const STORAGE_KEY = 'trackdash.save.v1';
 
-const defaults = { best: 0, totalCoins: 0, bestDistance: 0, sound: true };
+const defaults = {
+  best: 0,
+  totalCoins: 0,
+  bestDistance: 0,
+  sound: true,
+  // character shop (see systems/CharacterShop.js)
+  unlockedCharacters: ['simple'],
+  equippedCharacter: 'simple',
+};
 
 /** LocalStorage-backed persistent data (best score, coins, settings). */
 export const Save = {

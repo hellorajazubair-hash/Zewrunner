@@ -42,9 +42,11 @@ Tips: pressing *down* while airborne drops you fast and slides on landing. A jum
 * **Graphics** – always the highest quality: pixel ratio up to 2x, 4096 soft shadow maps, anti-aliasing, high geometry tessellation of characters/coins and bump maps. There are no lower presets and no automatic resolution drop (`src/game/Quality.js`).
 * **PBR look** – `MeshStandardMaterial` everywhere with image-based light taken from the overcast sky, rain-glossy puddles (roughness map), rusty metallic roofing and bump-mapped planks/crates, soft shadows, contact-shadow blobs under characters and obstacles, bevelled gold coins with an embossed star.
 * Fully procedural, articulated characters (hero modelled after the reference images in `public/Characters/Main Character`, the chaser modelled after `public/Characters/Chaser` (`src/characters/Villain.js`), and the dog) with run / jump / land / slide / stumble / fall animations, frame-rate independent.
+* **Character collection** – a CHARACTERS button on the main menu opens a shop page with six cosmetic versions of Zew (Simple Zew free; Upgraded 10,000; Mega 30,000; Ultra 100,000; Super 271,000; Champion 6,000,000 coins). Each shows its four supplied views (front/right/back/left), is bought with the existing coin balance, and the equipped one is the runner you actually play (a matching 3D outfit built in `src/characters/MainCharacter.js`). Cosmetic only: identical speed, hitbox and abilities. Code: `src/characters/CharacterConfig.js` (names, prices, image paths), `src/systems/CharacterShop.js` (purchase/equip/save rules), `src/ui/CharacterScreen.js` + `characters.css` (page).
 * Third-person chase camera with speed-based FOV, bob, jump lift, impact shake, a cinematic swing from the menu shot into the gameplay shot, and a pulled-back framing for portrait phones.
 * Particles (coin sparkles, dust, debris, shield pop), speed lines, damage vignette.
-* Web Audio synthesised music + SFX (no files). Audio only starts after the first user gesture; the game works with sound off.
+* Sound effects are synthesised with the Web Audio API. The music is the supplied `public/Audio/Game-Theme.mpeg`, played unmodified in an endless loop: loud on the menu, a little quieter during play, and restarted from the beginning each time you return to the menu. Audio only starts after the first click/key/touch (browser autoplay rules); the game works with sound off.
+* **Menu & collection UI** – the main menu and the character page are styled after the reference screenshots in `public/Characters/Map/` (`Main-Menu.jpeg`, `Characters-page.jpeg`): gold-rimmed navy panels, a two-tone ZEW RUNNER logo, a glossy PLAY button and a spotlight stage for the character preview (`src/ui/menu.css`, `src/ui/characters.css`). Options that are not built yet (profile/level, gems, settings gear, trophy, SHOP, MISSIONS, UPGRADES, DOG / PETS and the coin "+" buttons) are disabled and flash a **COMING SOON** label when clicked (`src/ui/soon.js`). The level, XP and gem readouts are static placeholders.
 * Menus: start screen, HUD, pause menu, "CAUGHT!" game-over screen, all HTML/CSS overlays. Desktop + mobile (portrait and landscape).
 * Game states `MENU → PLAYING ⇄ PAUSED → GAME_OVER → PLAYING/MENU` enforced by a small state machine; a single `requestAnimationFrame` loop with clamped delta time; auto-pause when the tab is hidden; adaptive resolution if the device can't hold ~40 fps.
 
@@ -61,7 +63,7 @@ src/characters/       Humanoid rig builder, MainCharacter, Villain (chaser), Pla
 src/systems/          Input, Collision, ObstacleManager, CoinManager, PowerUpManager,
                       ChaseManager, ScoreManager, AudioManager, ParticleManager
 src/camera/           CameraController
-src/ui/               UIManager, hud, menu, gameOver
+src/ui/               UIManager, hud, menu (+menu.css), CharacterScreen (+characters.css), soon ("Coming soon" labels), gameOver
 src/utils/            math, helpers (storage), GeoBuilder (merged vertex-colour geometry)
 ```
 
@@ -78,6 +80,6 @@ The project was verified with headless Chrome (software GL) and Node scripts: me
 * Sheds and wagons cannot be run on top of; any contact with one counts as a collision.
 * Characters, props and sounds are all procedural – stylised and cohesive, but not hand-modelled/recorded assets.
 * Performance was verified for logic cost and draw-call/triangle budgets (~300 draw calls, ~60k triangles per frame), but frame rate on real integrated GPUs could only be estimated, not measured, in the test environment. Shadows (`GameConfig`/`Game._initScene`) and pixel ratio are the first things to lower if needed.
-* Music plays during runs only (it starts after the first interaction because of browser autoplay rules).
+* When the runner is caught, the supplied `public/Audio/Caught.mpeg` plays (unmodified, theme ducked) and the chaser fires only once it has finished. The theme keeps playing through pause and game over; the sound button mutes it.
 * No gamepad support and no online leaderboard (by design: no backend).
 See ASSET_CREDITS.md for asset sources/licences (none are third-party).

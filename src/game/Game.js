@@ -19,6 +19,9 @@ import { InputManager } from '../systems/InputManager.js';
 import { CameraController } from '../camera/CameraController.js';
 import { UIManager } from '../ui/UIManager.js';
 import { Save, isTouchDevice } from '../utils/helpers.js';
+import { CharacterShop } from '../systems/CharacterShop.js';
+import { getCharacter } from '../characters/CharacterConfig.js';
+import { CharacterScreen } from '../ui/CharacterScreen.js';
 import { Q } from './Quality.js';
 import { clamp, damp, smoothstep } from '../utils/math.js';
 
@@ -39,6 +42,8 @@ export class Game {
     // world + actors
     this.world = new World(this.scene);
     this.player = new Player(this.scene);
+    this.shop = new CharacterShop();
+    this.player.setVariant(this.shop.equippedId); // cosmetic outfit chosen in the character collection
     this.chase = new ChaseManager(this.scene, this.player);
     this.coins = new CoinManager(this.scene, this.envMap);
     this.powerUps = new PowerUpManager(this.scene);
@@ -73,12 +78,22 @@ export class Game {
       restart: () => this.restart(),
       menu: () => this.toMenu(),
       toggleSound: () => this.toggleSound(),
+      characters: () => this.openCharacters(),
       click: () => {
         this.audio.unlock();
         this.audio.click();
       },
     });
+    this.charactersOpen = false;
+    this.charScreen = new CharacterScreen({
+      shop: this.shop,
+      onBack: () => this.closeCharacters(),
+      onEquip: (id) => this._applyOutfit(id),
+      onChange: () => this.ui.menu.setStats(this.score.best, this.score.totalCoins),
+      sfx: (kind) => this._charSfx(kind),
+    });
     this.ui.setSound(this.audio.enabled);
+    this._applyOutfit(this.shop.equippedId);
     this.ui.showMenu(this.score.best, this.score.totalCoins);
 
     this.input = new InputManager(document.getElementById('app'), (a) => this._onAction(a));
@@ -210,12 +225,12 @@ export class Game {
 
   play() {
     this.audio.unlock();
-    if (!this.state.is(State.MENU)) return;
+    if (!this.state.is(State.MENU) || this.charactersOpen) return;
     this._resetRun();
     this.state.set(State.PLAYING);
     this.ui.showHud(this.score.best);
     this.cam.setMode('follow');
-    this.audio.startMusic();
+    this.audio.setTheme('game');
   }
 
   restart() {
@@ -226,20 +241,17 @@ export class Game {
     this.state.set(State.PLAYING);
     this.ui.showHud(this.score.best);
     this.cam.setMode('follow', true);
-    this.audio.stopMusic();
-    this.audio.startMusic();
+    this.audio.setTheme('game');
   }
 
   pause() {
     if (!this.state.set(State.PAUSED)) return;
     this.ui.showPause();
-    this.audio.pauseMusic();
   }
 
   resume() {
     if (!this.state.set(State.PLAYING)) return;
     this.ui.hidePause();
-    this.audio.resumeMusic();
   }
 
   toMenu() {
@@ -248,9 +260,39 @@ export class Game {
     if (!this.state.set(State.MENU)) return;
     this.ui.curtain();
     this._resetRun();
-    this.audio.stopMusic();
+    this.audio.setTheme('menu', true);
     this.cam.setMode('menu', true);
     this.ui.showMenu(this.score.best, this.score.totalCoins);
+  }
+
+  /* ------------------------------------------- character collection */
+  openCharacters() {
+    this.audio.unlock();
+    if (!this.state.is(State.MENU) || this.charactersOpen) return;
+    this.charactersOpen = true; // gameplay input stays disabled behind the page
+    this.charScreen.open();
+    this.ui.showCharacters();
+  }
+
+  /** Equipped character -> 3D runner + menu portrait. */
+  _applyOutfit(id) {
+    this.player.setVariant(id);
+    const c = getCharacter(id);
+    if (c) this.ui.setAvatar(c.images.front);
+  }
+
+  closeCharacters() {
+    if (!this.charactersOpen) return;
+    this.charactersOpen = false;
+    this.charScreen.close();
+    this.ui.showMenu(this.score.best, this.score.totalCoins);
+  }
+
+  _charSfx(kind) {
+    if (kind === 'buy') this.audio.powerup();
+    else if (kind === 'equip') this.audio.coin(2);
+    else if (kind === 'deny') this.audio.shieldBreak();
+    else this.audio.lane();
   }
 
   toggleSound() {
@@ -273,8 +315,10 @@ export class Game {
     this.overShown = false;
     this.shotFired = false;
     this.shotAt = 0;
-    this.audio.stopMusic();
     this.audio.hit();
+    // the supplied "Caught" clip plays first; the chaser fires once it has finished
+    this.caughtLen = this.audio.caught();
+    this.shotReady = false;
     this.cam.addShake(1.0);
     this.ui.damage();
   }
@@ -284,6 +328,7 @@ export class Game {
     this.shotAt = this.overT;
     const muzzle = this.chase.guard.fire();
     this.player.fall();
+    this.audio.endCaught();
     this.audio.gunshot();
     this.audio.gameOver();
     this.cam.addShake(1.8);
@@ -299,6 +344,7 @@ export class Game {
       else if (this.state.is(State.PAUSED)) this.resume();
       return;
     }
+    if (this.charactersOpen) return; // the collection page owns the keyboard / touch
     if (this.state.is(State.MENU) && action === 'jump') {
       this.play(); // Space / Up / W also start the game from the menu
       return;
@@ -486,7 +532,6 @@ export class Game {
 
     this.particles.update(dt, v);
     this.speedLines.update(dt, v, smoothstep(0.35, 1, speedFactor) * ramp);
-    this.audio.setIntensity(speedFactor);
     this.cam.update(dt, this.player, speedFactor);
 
     this.ui.updateHud({
@@ -510,7 +555,9 @@ export class Game {
     this.coins.update(dt, v, this.player, false, null, null);
     this.powerUps.update(dt, v, this.player, null, null);
     const fired = this.chase.updateCaught(dt, v);
-    if (!this.shotFired && (fired || this.overT > 2.8)) this._fireShot();
+    if (fired) this.shotReady = true;
+    const hold = this.caughtLen || 0;
+    if (!this.shotFired && ((this.shotReady && this.overT >= hold) || this.overT > Math.max(2.8, hold + 1.2))) this._fireShot();
     this.particles.update(dt, v);
     this.speedLines.update(dt, v, 0);
     this.cam.update(dt, this.player, 0);

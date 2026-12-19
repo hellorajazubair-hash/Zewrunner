@@ -1,4 +1,9 @@
 node_modules
 dist
 *.log
-public/Characters/
+# reference images that the game does not load stay out of the repo / site;
+# public/Characters/Main Character/ IS used (character collection) and is tracked
+public/Characters/Chaser/
+public/Characters/Icon/
+public/Characters/Map/
+public/Characters/Indian Character/

@@ -1,6 +1,7 @@
 import { Hud } from './hud.js';
 import { MenuScreen } from './menu.js';
 import { GameOverScreen } from './gameOver.js';
+import { wireSoon } from './soon.js';
 
 /**
  * Wires every HTML overlay to game actions.
@@ -16,6 +17,7 @@ export class UIManager {
       menu: document.getElementById('screen-menu'),
       pause: document.getElementById('screen-pause'),
       over: document.getElementById('screen-over'),
+      characters: document.getElementById('screen-characters'),
     };
     this.toasts = document.getElementById('toasts');
     this.flash = document.getElementById('damage-flash');
@@ -28,7 +30,10 @@ export class UIManager {
         fn();
       });
     };
+    // extra menu options are placeholders: they only flash "COMING SOON" on themselves
+    wireSoon(document.getElementById('screen-menu'), () => this.h.click());
     bind('btn-play', () => this.h.play());
+    bind('btn-characters', () => this.h.characters());
     bind('btn-pause', () => this.h.pause());
     bind('btn-resume', () => this.h.resume());
     bind('btn-restart', () => this.h.restart());
@@ -43,10 +48,17 @@ export class UIManager {
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('show', k === name);
   }
 
+  setAvatar(url) {
+    this.menu.setAvatar(url);
+  }
+
   showMenu(best, totalCoins) {
     this.menu.setStats(best, totalCoins);
     this.hud.show(false);
     this._only('menu');
+  }
+  showCharacters() {
+    this._only('characters');
   }
   showHud(best) {
     this.hud.setBest(best);

@@ -1,3 +1,4 @@
+import './menu.css';
 import { formatNumber } from '../utils/helpers.js';
 
 const SOUND_ON = `<svg class="snd-svg" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -9,6 +10,8 @@ export class MenuScreen {
     this.root = document.getElementById('screen-menu');
     this.best = document.getElementById('menu-best');
     this.coins = document.getElementById('menu-coins');
+    this.coinsTop = document.getElementById('menu-coins-top');
+    this.avatar = document.getElementById('menu-avatar');
     this.soundMenu = document.getElementById('btn-sound-menu');
     this.soundPause = document.getElementById('btn-sound-pause');
   }
@@ -16,6 +19,12 @@ export class MenuScreen {
   setStats(best, totalCoins) {
     this.best.textContent = formatNumber(best);
     this.coins.textContent = formatNumber(totalCoins);
+    this.coinsTop.textContent = formatNumber(totalCoins);
+  }
+
+  /** Face portrait of the equipped character (cropped from its front picture). */
+  setAvatar(url) {
+    if (this.avatar.getAttribute('src') !== url) this.avatar.src = url;
   }
 
   setSound(on) {

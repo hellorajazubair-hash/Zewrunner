@@ -51,6 +51,11 @@ export class InputManager {
       if (this.pointer && this.pointer.id === e.pointerId) this.pointer = null;
     };
     this._prevent = (e) => e.preventDefault();
+    // scrollable pages (character collection) keep native touch scrolling
+    this._touchMove = (e) => {
+      if (e.target.closest && e.target.closest('[data-scroll]')) return;
+      e.preventDefault();
+    };
 
     window.addEventListener('keydown', this._key);
     target.addEventListener('pointerdown', this._down);
@@ -58,7 +63,7 @@ export class InputManager {
     window.addEventListener('pointerup', this._up);
     window.addEventListener('pointercancel', this._up);
     // stop the page from scrolling / zooming while playing
-    target.addEventListener('touchmove', this._prevent, { passive: false });
+    target.addEventListener('touchmove', this._touchMove, { passive: false });
     document.addEventListener('gesturestart', this._prevent);
     target.addEventListener('contextmenu', this._prevent);
   }

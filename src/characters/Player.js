@@ -12,12 +12,12 @@ const JUMP_V = GRAVITY * P.jumpUpTime;
 export class Player {
   constructor(scene) {
     this.scene = scene;
-    this.rig = buildMainCharacter();
+    // every outfit is built once on first use and kept, so swapping is instant
+    this.rigs = new Map();
+    this.variant = 'simple';
+    this.rig = this._rigFor(this.variant);
     this.group = this.rig.root;
-    this.group.traverse((o) => {
-      if (o.isMesh) o.castShadow = true;
-    });
-    this.anim = new HumanoidAnimator(this.rig);
+    this.anim = this._animFor(this.variant);
     scene.add(this.group);
     this.blob = new ContactShadow(scene, 1.35, 1.7);
 
@@ -41,6 +41,48 @@ export class Player {
 
     this.onEvent = () => {};
     this.reset();
+  }
+
+  _rigFor(id) {
+    let e = this.rigs.get(id);
+    if (!e) {
+      const rig = buildMainCharacter(id);
+      rig.root.traverse((o) => {
+        if (o.isMesh) o.castShadow = true;
+      });
+      e = { rig, anim: new HumanoidAnimator(rig) };
+      this.rigs.set(id, e);
+    }
+    return e.rig;
+  }
+
+  _animFor(id) {
+    return this.rigs.get(id).anim;
+  }
+
+  /**
+   * Switch the cosmetic outfit. Cosmetic only: size, collision box and animation
+   * are identical for every outfit, so no gameplay value changes.
+   */
+  setVariant(id) {
+    if (id === this.variant) return;
+    const old = this.group;
+    const pos = old.position.clone();
+    const rig = this._rigFor(id);
+    this.scene.remove(old);
+    old.remove(this.shieldMesh);
+    old.remove(this.magnetRing);
+    this.variant = id;
+    this.rig = rig;
+    this.group = rig.root;
+    this.anim = this._animFor(id);
+    this.group.add(this.shieldMesh);
+    this.group.add(this.magnetRing);
+    this.group.position.copy(pos);
+    this.scene.add(this.group);
+    this.anim.phase = 0;
+    this.anim.lastHalf = 0;
+    for (let i = 0; i < 20; i++) this.anim.update(0.05, { mode: 'run', speed: 15 });
   }
 
   reset() {

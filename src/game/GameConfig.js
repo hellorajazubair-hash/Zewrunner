@@ -58,8 +58,8 @@ export const CONFIG = {
     back: 8.6,
     lookY: 1.1,
     lookZ: -6,
-    menuPos: [1.7, 1.5, -5.4],
-    menuLook: [0.3, 1.15, 3],
+    menuPos: [1.7, 1.6, -7.4],
+    menuLook: [0.3, 0.75, 3],
     transition: 1.5,
   },
 };

@@ -41,11 +41,11 @@ export class ContactShadow {
     scene.add(this.mesh);
   }
 
-  /** follow an object that moves in x/y/z (y = height above ground) */
-  update(obj) {
-    const lift = Math.min(1, Math.max(0, obj.position.y) / 2.4);
+  /** follow an object that moves in x/y/z; `groundY` is the surface it is above (street, rooftop, ramp) */
+  update(obj, groundY = 0) {
+    const lift = Math.min(1, Math.max(0, obj.position.y - groundY) / 2.4);
     const k = 1 - lift * 0.45;
-    this.mesh.position.set(obj.position.x, 0.045, obj.position.z);
+    this.mesh.position.set(obj.position.x, groundY + 0.045, obj.position.z);
     this.mesh.scale.set(this.w * k, 1, this.d * k);
     this.mesh.visible = obj.visible;
   }

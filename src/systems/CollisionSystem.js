@@ -16,10 +16,15 @@ export const CollisionSystem = {
       const o = obstacles[i];
       if (o.dying) continue;
       const d = o.def;
+      if (d.kind === 'ramp') continue; // ramps are surfaces to run on, not obstacles
+      // a rooftop is only entered through its facade or its sides: once the runner's centre has left
+      // its far end (running off it or down the ramp that follows) the roof cannot be hit any more
+      if (d.walk && o.z - d.halfD > 0) continue;
       const dx = player.x - o.x;
       if (Math.abs(dx) >= d.halfW + CONFIG.player.halfW) continue;
       // vertical: standing on top edge of a low obstacle is forgiven
-      if (pb.y0 >= d.y1 - 0.14 || pb.y1 <= d.y0 + 0.02) continue;
+      const base = o.baseY || 0; // rooftop objects sit on top of a roof
+      if (pb.y0 >= base + d.y1 - 0.14 || pb.y1 <= base + d.y0 + 0.02) continue;
       // swept z overlap
       if (o.z + d.halfD < pb.z0 || o.z - o.step - d.halfD > pb.z1) continue;
       if (o.sideCd > 0) continue;

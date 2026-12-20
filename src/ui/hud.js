@@ -9,9 +9,6 @@ export class Hud {
     this.coins = document.getElementById('hud-coins');
     this.coinChip = document.getElementById('coin-chip');
     this.best = document.getElementById('hud-best');
-    this.chase = document.getElementById('chase');
-    this.chaseFill = document.getElementById('chase-fill');
-    this.chaseLabel = document.getElementById('chase-label');
     this.puMagnet = document.getElementById('pu-magnet');
     this.puMagnetFill = document.getElementById('pu-magnet-fill');
     this.puShield = document.getElementById('pu-shield');
@@ -30,7 +27,7 @@ export class Hud {
     this.cache = {};
   }
 
-  update({ score, distance, coins, pressure, magnetLeft, magnetMax, shield }) {
+  update({ score, distance, coins, magnetLeft, magnetMax, shield }) {
     const c = this.cache;
     const s = Math.floor(score);
     if (c.score !== s) {
@@ -50,14 +47,6 @@ export class Hud {
       }
       c.coins = coins;
       this.coins.textContent = formatNumber(coins);
-    }
-    const p = Math.round(pressure);
-    if (c.pressure !== p) {
-      c.pressure = p;
-      this.chaseFill.style.width = `${Math.max(6, p)}%`;
-      const danger = p >= 60;
-      this.chase.classList.toggle('danger', danger);
-      this.chaseLabel.textContent = danger ? 'DANGER!' : p > 30 ? 'CLOSE' : 'CHASE';
     }
     const m = magnetLeft > 0;
     if (c.magnet !== m) {

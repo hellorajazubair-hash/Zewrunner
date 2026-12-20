@@ -71,6 +71,7 @@ export class CharacterScreen {
               <p class="cs-hint" aria-live="polite"></p>
             </div>
           </section>
+          <h2 class="cs-section">ALL CHARACTERS <small>TAP TO PREVIEW</small></h2>
           <section class="cs-grid" aria-label="All characters"></section>
         </div>
       </div>
@@ -219,6 +220,10 @@ export class CharacterScreen {
     this.h.sfx('select');
     this._renderCards();
     this._renderPreview(true);
+    // on phones the preview sits above the cards: bring it back into view
+    if (this.el.scroll.scrollTop > 4 && window.matchMedia('(max-aspect-ratio: 5/4)').matches) {
+      this.el.scroll.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   setView(i) {

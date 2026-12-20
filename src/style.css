@@ -241,49 +241,6 @@ button {
   align-items: flex-start;
   gap: 8px;
 }
-.chase {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 8px;
-  border-radius: 999px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14);
-}
-.chase-bar {
-  width: clamp(90px, 22vw, 150px);
-  height: 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-  overflow: hidden;
-}
-.chase-bar i {
-  display: block;
-  height: 100%;
-  width: 10%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #3ddc84, #ffc928 55%, #ff4d6d);
-  background-size: 150px 100%;
-  transition: width 0.25s ease;
-}
-.chase-label {
-  font-family: var(--font);
-  font-size: 11px;
-  letter-spacing: 1px;
-  opacity: 0.85;
-}
-.chase.danger {
-  animation: danger 0.5s ease-in-out infinite;
-  box-shadow: inset 0 0 0 2px var(--pink), 0 0 18px rgba(255, 77, 109, 0.6);
-}
-.chase.danger .chase-label {
-  color: var(--pink);
-  opacity: 1;
-}
-@keyframes danger {
-  50% { transform: scale(1.05); }
-}
-
 .powerups {
   display: flex;
   gap: 8px;
@@ -780,8 +737,7 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   .btn-play,
-  .record,
-  .chase.danger {
+  .record {
     animation: none;
   }
 }

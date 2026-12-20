@@ -4,10 +4,12 @@ import { buildMainCharacter } from './MainCharacter.js';
 import { HumanoidAnimator } from './PlayerAnimator.js';
 import { CONFIG } from '../game/GameConfig.js';
 import { clamp, damp } from '../utils/math.js';
+import { Surfaces, RAMP } from '../systems/Surfaces.js';
 
 const P = CONFIG.player;
 const GRAVITY = (2 * P.jumpHeight) / (P.jumpUpTime * P.jumpUpTime);
 const JUMP_V = GRAVITY * P.jumpUpTime;
+const _s = { top: 0, kind: 0, slope: 0 };
 
 export class Player {
   constructor(scene) {
@@ -40,6 +42,7 @@ export class Player {
     this.group.add(this.magnetRing);
 
     this.onEvent = () => {};
+    this.world = []; // obstacle list the runner can stand on (set by the game)
     this.reset();
   }
 
@@ -92,6 +95,8 @@ export class Player {
     this.y = 0;
     this.vy = 0;
     this.grounded = true;
+    this.groundY = 0; // top of whatever is under the runner (street, rooftop or ramp)
+    this.coyote = 0;
     this.sliding = false;
     this.slideT = 0;
     this.landT = 1;
@@ -132,8 +137,9 @@ export class Player {
 
   jump() {
     if (this.fallen) return;
-    if (this.grounded) {
+    if (this.grounded || this.coyote > 0) {
       this.grounded = false;
+      this.coyote = 0;
       this.vy = JUMP_V;
       this.sliding = false;
       this.slideT = 0;
@@ -200,24 +206,50 @@ export class Player {
     this.laneVel = (this.x - prevX) / dt;
 
     // vertical motion (exact for constant gravity, frame-rate independent)
+    const reach = P.stepUp + speed * dt * 0.25;
+    if (this.grounded) {
+      // follow the street / rooftop / ramp under the feet; walking off an edge starts a fall
+      Surfaces.query(this.world, this.x, this.y + reach, _s);
+      if (_s.top >= this.y - (0.3 + speed * dt * 0.3)) {
+        this.y = _s.top;
+        this.groundY = _s.top;
+      } else {
+        this.grounded = false;
+        this.vy = 0;
+        this.coyote = P.coyote;
+        this.fastFall = false;
+      }
+    }
     if (!this.grounded) {
       const g = GRAVITY * (this.fastFall ? P.fastFall : 1);
-      this.y += this.vy * dt - 0.5 * g * dt * dt;
+      const yPrev = this.y;
+      const vyPrev = this.vy;
+      this.y += vyPrev * dt - 0.5 * g * dt * dt;
       this.vy -= g * dt;
       if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
-      if (this.y <= 0) {
-        this.y = 0;
-        this.vy = 0;
-        this.grounded = true;
-        this.fastFall = false;
-        this.landT = 0;
-        this.onEvent('land');
-        if (this.jumpBuffer > 0 && !this.fallen) {
-          this.jumpBuffer = 0;
-          this.jump();
-        } else if (this.slideOnLand) {
-          this.slideOnLand = false;
-          this.slide();
+      if (this.coyote > 0) this.coyote -= dt;
+      // jumping on an up-ramp keeps the usual arc above the slope instead of being swallowed by it
+      Surfaces.query(this.world, this.x, yPrev + 0.05, _s);
+      const lift = _s.kind === RAMP && _s.slope > 0 ? _s.slope * speed * dt : 0;
+      this.y += lift;
+      Surfaces.query(this.world, this.x, yPrev + lift + 0.05, _s);
+      this.groundY = _s.top;
+      if (this.y <= _s.top) {
+        this.y = _s.top;
+        if (vyPrev <= 0) {
+          this.vy = 0;
+          this.grounded = true;
+          this.coyote = 0;
+          this.fastFall = false;
+          this.landT = 0;
+          this.onEvent('land');
+          if (this.jumpBuffer > 0 && !this.fallen) {
+            this.jumpBuffer = 0;
+            this.jump();
+          } else if (this.slideOnLand) {
+            this.slideOnLand = false;
+            this.slide();
+          }
         }
       }
     }
@@ -252,7 +284,7 @@ export class Player {
     this.group.position.set(this.x, this.y, 0);
     // blink while invulnerable
     this.group.visible = !(this.invulnerable > 0 && !this.fallen && Math.floor(this.time * 16) % 2 === 0);
-    this.blob.update(this.group);
+    this.blob.update(this.group, this.groundY);
 
     if (this.shieldMesh.visible) {
       const s = 1 + Math.sin(this.time * 6) * 0.04;
@@ -271,6 +303,6 @@ export class Player {
     this.anim.update(dt, { mode: 'run', speed: 9, laneVel: 0 });
     this.group.position.set(this.x, 0, 0);
     this.group.visible = true;
-    this.blob.update(this.group);
+    this.blob.update(this.group, 0);
   }
 }

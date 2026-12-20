@@ -29,6 +29,8 @@ import { ProfilePopup } from '../ui/pages/ProfilePopup.js';
 import { JumpTracker } from '../systems/JumpTracker.js';
 import { Stats, cleanName, DEFAULT_NAME } from '../systems/Stats.js';
 import { Q } from './Quality.js';
+import { Difficulty } from './Difficulty.js';
+import { OBSTACLE_DEFS } from '../world/Obstacles.js';
 import { clamp, damp, smoothstep } from '../utils/math.js';
 
 const S = CONFIG.speed;
@@ -56,6 +58,8 @@ export class Game {
     this.coins = new CoinManager(this.scene, this.envMap);
     this.powerUps = new PowerUpManager(this.scene);
     this.obstacles = new ObstacleManager(this.scene, this.coins, this.powerUps);
+    this.player.world = this.obstacles.active; // rooftops and ramps the runner can stand on
+    this.chase.world = this.obstacles.active; // ...and the chaser, so he follows onto them
     this.particles = new ParticleManager(this.scene);
     this.speedLines = new SpeedLines(this.scene);
     this.cam = new CameraController(this.camera);
@@ -133,6 +137,10 @@ export class Game {
     this.ui.setSound(this.audio.anySound);
     this._applyOutfit(this.shop.equippedId);
     this.ui.showMenu(this.score.best, this.score.totalCoins);
+    if (!this.audio.isReady) {
+      this.ui.menu.setLoading(true);
+      this.audio.ready.then(() => this.ui.menu.setLoading(false));
+    }
 
     this.input = new InputManager(document.getElementById('app'), (a) => this._onAction(a));
 
@@ -211,7 +219,7 @@ export class Game {
   /** Build + compile everything once so the first obstacles don't hitch. */
   _prewarm() {
     const om = this.obstacles;
-    const types = ['crate', 'crateStack', 'drums', 'barbwire', 'overhead', 'handcart', 'logs', 'locker', 'hurdle', 'barrelStack', 'woodWall', 'swingLog', 'shed1', 'shed2', 'shed3', 'wagon'];
+    const types = Object.keys(OBSTACLE_DEFS);
     const tmp = [];
     for (const t of types) {
       const m = om._acquire(t, 0);
@@ -244,6 +252,7 @@ export class Game {
   _resetRun() {
     this.score.reset();
     this.player.reset();
+    this.cam.baseY = 0;
     this.chase.reset();
     this.obstacles.reset();
     this.coins.clear();
@@ -259,11 +268,12 @@ export class Game {
     this.overT = 0;
     this.overShown = false;
     this.result = null;
+    this.tierIdx = 0;
   }
 
   play() {
     this.audio.unlock();
-    if (!this.state.is(State.MENU) || this.pageOpen) return;
+    if (!this.state.is(State.MENU) || this.pageOpen || !this.audio.isReady) return; // audio must be loaded first
     this._resetRun();
     this.state.set(State.PLAYING);
     this.ui.showHud(this.score.best);
@@ -458,15 +468,15 @@ export class Game {
     switch (type) {
       case 'jump':
         this.audio.jump();
-        this.particles.dust(this.player.x, 0.2);
+        this.particles.dust(this.player.x, 0.2, this.player.groundY);
         break;
       case 'land':
         this.audio.land();
-        this.particles.dust(this.player.x, 0.2);
+        this.particles.dust(this.player.x, 0.2, this.player.groundY);
         break;
       case 'slide':
         this.audio.slide();
-        this.particles.dust(this.player.x, 0.4);
+        this.particles.dust(this.player.x, 0.4, this.player.groundY);
         break;
       case 'lane':
         this.audio.lane();
@@ -577,8 +587,17 @@ export class Game {
     this.cam.update(dt, this.player, 0);
   }
 
+  /** Brief banner when the run crosses into HARD or EXTREME territory. */
+  _announceTier() {
+    const t = Difficulty.tierIndex(this.score.distance);
+    if (t === this.tierIdx) return;
+    this.tierIdx = t;
+    if (t === 2) this.ui.toast('HARD', '#ffb020');
+    else if (t === 3) this.ui.toast('EXTREME!', '#ff4d6d');
+  }
+
   _targetSpeed() {
-    return Math.min(S.max, S.start + this.score.distance * S.gain);
+    return Difficulty.speedAt(this.score.distance);
   }
 
   _updatePlaying(dt) {
@@ -590,10 +609,11 @@ export class Game {
     const speedFactor = clamp((v - S.start) / (S.max - S.start), 0, 1);
 
     this.score.addDistance(v * dt);
+    this._announceTier();
     this.comboT -= dt;
     this.world.update(dt, v);
-    this.player.update(dt, v);
     this.obstacles.update(dt, v, this.score.distance, true);
+    this.player.update(dt, v); // after the obstacles moved: the runner follows rooftops and ramps
 
     const pb = this.player.getBounds(this._pb);
     this.coins.update(dt, v, this.player, this.magnetT > 0, this._onCollectCoin, pb);
@@ -627,7 +647,6 @@ export class Game {
       score: this.score.score,
       distance: this.score.distance,
       coins: this.score.coins,
-      pressure: this.chase.pressure,
       magnetLeft: this.magnetT,
       magnetMax: CONFIG.powerUps.magnetTime,
       shield: this.shieldOn,
@@ -639,8 +658,8 @@ export class Game {
     this.speed = damp(this.speed, 0, 3.2, dt);
     const v = this.speed * this.speedMul;
     this.world.update(dt, v);
-    this.player.update(dt, v);
     this.obstacles.update(dt, v, this.score.distance, false);
+    this.player.update(dt, v);
     this.coins.update(dt, v, this.player, false, null, null);
     this.powerUps.update(dt, v, this.player, null, null);
     const fired = this.chase.updateCaught(dt, v);

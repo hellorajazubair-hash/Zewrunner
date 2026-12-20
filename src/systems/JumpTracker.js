@@ -20,7 +20,7 @@ export const JumpTracker = {
       const d = o.def;
       if (Math.abs(player.x - o.x) < d.halfW + CONFIG.player.halfW) {
         const overlapZ = o.z + d.halfD >= pb.z0 && o.z - o.step - d.halfD <= pb.z1;
-        if (overlapZ && pb.y0 > AIR) o.cleared = true;
+        if (overlapZ && pb.y0 > (o.baseY || 0) + AIR) o.cleared = true;
       }
       // fully behind the runner now?
       if (o.z - d.halfD > pb.z1) {

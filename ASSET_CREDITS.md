@@ -8,6 +8,7 @@ Zewrunner uses **no third-party 3D models, textures, sounds or fonts**.
 | Chaser character | Procedurally built in code (`src/characters/Villain.js`), modelled after the reference images in `public/Characters/Chaser/` supplied by the project owner | Project owner's reference material |
 | Character-page images | Background-removed WebP copies (`public/Characters/Main Character/<Name> Zew/cutout/*.webp`) generated from the supplied views; the originals are used as a fallback | Project owner's artwork |
 | Menu / collection UI layout | Styled after `public/Characters/Map/Main-Menu.jpeg` and `Characters-page.jpeg` supplied by the project owner; icons are inline SVG | Project owner's reference material |
+| Obstacles, driving vehicles, houses and ramps | Procedurally built in code (`src/world/Props.js`, `Vehicles.js`, `Rooftops.js`, `Obstacles.js`) from merged vertex-coloured primitives; no third-party or downloaded models. Gun-shaped props are inert scenery | Original |
 | Dog | Procedurally built in code (`src/characters/Dog.js`) | Original |
 | Environment | Procedurally built in code (`src/world/*`), modelled after the reference picture in `public/Characters/Map/` supplied by the project owner | Project owner's reference material |
 | Game icon / favicon / app icon | `public/Characters/Icon/Icon.jpeg` supplied by the project owner; resized copies in `public/icons/` | Project owner's artwork |

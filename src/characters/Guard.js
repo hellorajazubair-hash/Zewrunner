@@ -38,6 +38,9 @@ export class Guard {
     this.rig = buildVillain();
     this.rig.scaleGroup.scale.setScalar(1.02);
     this.group = this.rig.root;
+    this.group.rotation.order = 'YXZ'; // turn first, then tilt with the ramp
+    this.pitch = 0; // tilt on a ramp (set by the chase manager)
+    this.groundY = 0; // surface under the feet (street, rooftop, ramp)
     this.group.traverse((o) => {
       if (o.isMesh) o.castShadow = true;
     });
@@ -84,6 +87,7 @@ export class Guard {
     if (aim > 0 && target) want = Math.atan2(-(target.x - x), -(target.z - z));
     this.yaw += (want * aim - this.yaw) * (1 - Math.exp(-14 * dt));
     this.group.rotation.y = this.yaw;
+    this.group.rotation.x = this.pitch;
 
     if (aim > 0) {
       // right arm straight out in front, a little above level; left hand steadies
@@ -99,14 +103,17 @@ export class Guard {
       this.flashT -= dt;
       if (this.flashT <= 0) this.muzzle.visible = false;
     }
-    this.blob.update(this.group);
+    this.blob.update(this.group, this.groundY);
   }
 
   reset() {
+    this.pitch = 0;
+    this.groundY = 0;
     this.flashT = 0;
     this.muzzle.visible = false;
     this.yaw = 0;
     this.recoil = 0;
     this.group.rotation.y = 0;
+    this.group.rotation.x = 0;
   }
 }

@@ -6,8 +6,7 @@ export const CONFIG = {
 
   speed: {
     start: 19, // m/s at the beginning of a run
-    max: 46, // hard cap
-    gain: 0.0075, // m/s gained per metre travelled
+    max: 58, // hard cap, reached deep into the EXTREME tier (see game/Difficulty.js for the curve)
     intro: 1.6, // seconds to accelerate from standstill at run start
     menu: 7, // scrolling speed behind the main menu
   },
@@ -23,6 +22,8 @@ export const CONFIG = {
     halfW: 0.27,
     halfD: 0.35,
     jumpBuffer: 0.14,
+    stepUp: 0.5, // ramps / low ledges the runner walks up without jumping
+    coyote: 0.09, // jump still works this long after running off an edge
     stumbleTime: 0.75,
   },
 

@@ -14,6 +14,15 @@ export class MenuScreen {
     this.avatar = document.getElementById('menu-avatar');
     this.name = document.getElementById('menu-name');
     this.soundPause = document.getElementById('btn-sound-pause');
+    this.playBtn = document.getElementById('btn-play');
+    this.playLabel = this.playBtn.querySelector('span');
+  }
+
+  /** PLAY is held back (clean LOADING state) while the audio is still being fetched and decoded. */
+  setLoading(on) {
+    this.playBtn.disabled = on;
+    this.playBtn.classList.toggle('loading', on);
+    this.playLabel.textContent = on ? 'LOADING…' : 'PLAY';
   }
 
   setStats(best, totalCoins) {

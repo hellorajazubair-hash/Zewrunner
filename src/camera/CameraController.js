@@ -26,6 +26,7 @@ export class CameraController {
     this.shake = 0;
     this.time = 0;
     this.aspect = 1;
+    this.baseY = 0; // smoothed height of the surface the runner is on (rooftops raise the camera)
     this.fovBoost = 0;
     this._zoom(1);
   }
@@ -68,7 +69,9 @@ export class CameraController {
 
     // desired chase position
     const px = player.x;
-    const lift = Math.min(player.y, 3) * 0.32;
+    const ground = player.groundY || 0;
+    this.baseY = damp(this.baseY, ground, 3.2, dt);
+    const lift = this.baseY * 0.8 + Math.min(Math.max(player.y - this.baseY, 0), 3) * 0.32;
     const bob = Math.sin(this.time * 9) * 0.03 * speedFactor;
     const wantPos = this._wantPos.set(px * 0.6, CAM.height * (1 + 0.16 * (z - 1)) + lift + bob, CAM.back * z);
     const wantLook = this._wantLook.set(px * 0.38, CAM.lookY + lift * 0.4, CAM.lookZ);

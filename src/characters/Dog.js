@@ -20,6 +20,9 @@ function m(geo, material, x = 0, y = 0, z = 0) {
 export class Dog {
   constructor(scene) {
     this.group = new THREE.Group();
+    this.group.rotation.order = 'YXZ';
+    this.pitch = 0; // tilt on a ramp (set by the chase manager)
+    this.groundY = 0; // surface under the paws (street, rooftop, ramp)
     this.inner = new THREE.Group(); // scaled for visibility
     this.inner.scale.setScalar(1.25);
     this.group.add(this.inner);
@@ -103,7 +106,8 @@ export class Dog {
 
   update(dt, x, y, z, mode, speed) {
     this.group.position.set(x, y, z);
-    this.blob.update(this.group);
+    this.group.rotation.x = this.pitch;
+    this.blob.update(this.group, this.groundY);
     const gallop = mode === 'run' ? 1 : 0;
     this.phase += (15 + speed * 0.14) * dt * (speed < 0.5 ? 0.3 : 1);
     const p = this.phase;

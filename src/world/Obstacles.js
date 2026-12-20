@@ -6,12 +6,18 @@ import { GeoBuilder } from '../utils/GeoBuilder.js';
 import { vertexColorMaterial } from '../utils/helpers.js';
 import { getWoodTexture } from './Textures.js';
 import { hutGeometry, plankMaterial, roofMaterial } from './Buildings.js';
+import { PROP_DEFS, buildProp } from './Props.js';
+import { VEHICLE_DEFS, buildVehicle } from './Vehicles.js';
+import { ROOF_DEFS, buildRoofPiece } from './Rooftops.js';
 
 /**
  * kind:
  *   low   – can be jumped over (or avoided by changing lane)
  *   high  – must be slid under (or avoided by changing lane)
  *   block – tall; only a lane change avoids it
+ *   roof / ramp – walkable rooftop and ramp pieces (see Rooftops.js and Surfaces.js)
+ * Extra fields: vz (drives toward the player, see Vehicles.js), styled (colour variants are
+ * pooled separately), onRoof (sits on a roof, spawned with a baseY), walk (can be stood on).
  * Hitboxes are half extents centred on the lane in x and on the mesh origin in z.
  */
 export const OBSTACLE_DEFS = {
@@ -32,6 +38,9 @@ export const OBSTACLE_DEFS = {
   shed3: { kind: 'block', halfW: 1.08, halfD: 16.0, y0: 0, y1: 3.7 },
   wagon: { kind: 'block', halfW: 1.08, halfD: 2.9, y0: 0, y1: 2.6, vz: 9 },
 };
+
+// props, vehicles and rooftop pieces register themselves here
+Object.assign(OBSTACLE_DEFS, PROP_DEFS, VEHICLE_DEFS, ROOF_DEFS);
 
 export const LOW_TYPES = ['crate', 'drums', 'barbwire', 'handcart', 'logs', 'hurdle'];
 export const BLOCK_TYPES = ['crateStack', 'locker', 'barrelStack', 'woodWall'];
@@ -390,7 +399,8 @@ export function buildObstacleMesh(type, style = 0) {
   // soft contact shadow under every obstacle (ambient-occlusion stand-in)
   const def = OBSTACLE_DEFS[type];
   const blob = new ContactShadow({ add() {} }, 1, 1, 0.38).mesh;
-  blob.scale.set(def.halfW * 2 + 0.9, 1, def.halfD * 2 + 0.9);
+  // rooftop objects keep their soft shadow inside the roof edges
+  blob.scale.set(Math.min(def.halfW * 2 + 0.9, def.onRoof ? 2.4 : 99), 1, def.halfD * 2 + (def.onRoof ? 0.5 : 0.9));
   blob.position.y = 0.045;
   g.add(blob);
   return g;
@@ -414,6 +424,10 @@ function buildRaw(type, style) {
     case 'shed2': return buildShed(2, style);
     case 'shed3': return buildShed(3, style);
     case 'wagon': return buildWagon();
-    default: throw new Error(`Unknown obstacle type: ${type}`);
+    default: {
+      const g = buildProp(type, style) || buildVehicle(type) || buildRoofPiece(type, style);
+      if (!g) throw new Error(`Unknown obstacle type: ${type}`);
+      return g;
+    }
   }
 }

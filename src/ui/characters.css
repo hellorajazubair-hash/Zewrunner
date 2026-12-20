@@ -196,6 +196,8 @@
 .cs-coin { width: 28px; height: 28px; flex: none; }
 
 /* ------------------------------------------------------------- layout */
+.cs-section { display: none; }
+.cs-body > *, .cs-preview > * { min-width: 0; }
 .cs-body {
   flex: 1;
   min-height: 0;
@@ -786,7 +788,7 @@
 
 /* ------------------------------------------------------------- responsive */
 @media (max-width: 1000px), (max-aspect-ratio: 5/4) {
-  .cs-body { grid-template-columns: 1fr; flex: none; }
+  .cs-body { grid-template-columns: minmax(0, 1fr); flex: none; }
   .cs-preview { min-height: auto; }
   .cs-stage { min-height: clamp(250px, 38vh, 440px); height: clamp(250px, 38vh, 440px); flex: none; }
   .cs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; }
@@ -816,6 +818,89 @@
 @media (max-height: 560px) and (min-width: 700px) {
   .cs-body { grid-template-columns: minmax(260px, 0.8fr) 1.5fr; }
   .cs-views, .cs-blurb { display: none; }
+}
+/* ============================================================== phones + portrait tablets
+   One screen: preview on top, name + action under it, then ALL six characters as a compact
+   3 x 2 grid, so the other characters are visible without scrolling and tapping one updates
+   the preview you can already see. */
+@media (max-aspect-ratio: 5/4) {
+  .cs-body { display: flex; flex-direction: column; gap: clamp(6px, 1.2vh, 12px); padding: 6px 0 calc(14px + var(--safe-b)); }
+  .cs-preview { display: contents; }
+  .cs-stage { order: 1; flex: none; height: clamp(190px, 25vh, 380px); min-height: 0; }
+  .cs-views { order: 2; margin: 0; gap: 6px; }
+  .cs-view { padding: 0; min-height: 30px; justify-content: center; border-radius: 10px; }
+  .cs-thumb { display: none; }
+  .cs-view small { font-size: 11px; letter-spacing: 1px; }
+  .cs-info {
+    order: 3;
+    padding: 7px 12px 10px;
+    border-radius: 18px;
+    border: 3px solid transparent;
+    background:
+      linear-gradient(180deg, rgba(22, 38, 86, 0.96), rgba(10, 18, 44, 0.97)) padding-box,
+      linear-gradient(180deg, #7ea0e6, #2f4a90) border-box;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  }
+  .cs-name { font-size: clamp(20px, 5.4vw, 32px); }
+  .cs-meta { margin: 3px 0 7px; gap: 6px; }
+  .cs-chip { padding: 3px 11px 3px 8px; font-size: 12px; }
+  .cs-chip .cs-coin { width: 17px; height: 17px; }
+  .cs-blurb { display: none; }
+  .cs-action { min-height: 46px; font-size: 18px; }
+  .cs-hint { margin: 6px 4px 0; min-height: 0; }
+  .cs-hint:empty { display: none; }
+
+  .cs-section {
+    order: 4;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 4px 4px -2px;
+    font-family: var(--font);
+    font-size: 14px;
+    letter-spacing: 1.6px;
+    color: var(--gold-1);
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  }
+  .cs-section small { font-size: 10px; letter-spacing: 1.2px; color: #9db8ee; text-shadow: none; }
+  .cs-grid { order: 5; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 1.6vw, 12px); }
+  .cs-card { padding: 5px 5px 6px; gap: 2px; border-radius: 14px; border-width: 2px; }
+  .cs-card-img { aspect-ratio: 1 / 0.98; min-height: 0; flex: none; padding: 0; border-width: 1.5px; border-radius: 10px; align-items: stretch; }
+  .cs-card-img::before, .cs-card-img::after { width: 16px; height: 16px; }
+  .cs-card-img img {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    object-fit: cover;
+    object-position: 50% 0%;
+    transform: scale(1.04);
+    transform-origin: 50% 0%;
+  }
+  .cs-card:hover .cs-card-img img { transform: scale(1.07); }
+  .cs-lockbadge { top: 5px; right: 5px; width: 20px; height: 20px; }
+  .cs-lockbadge svg { width: 17px; height: 17px; }
+  .cs-card-name { font-size: clamp(9px, 2.7vw, 14px); letter-spacing: 0.2px; padding-top: 2px; white-space: nowrap; }
+  .cs-card-price { min-height: 18px; font-size: clamp(11px, 3.2vw, 15px); gap: 3px; }
+  .cs-card-price .cs-coin { width: 15px; height: 15px; }
+  .cs-card.is-owned .cs-card-price { display: none; }
+  .cs-card.is-locked .cs-card-tag { display: none; }
+  .cs-card-tag { padding: 2px 8px; font-size: 9px; letter-spacing: 1px; margin-bottom: 1px; }
+  .cs-card:hover { transform: none; }
+}
+/* portrait tablets: bigger preview, all six cards in one row */
+@media (min-width: 641px) and (max-aspect-ratio: 5/4) {
+  .cs-stage { height: clamp(260px, 34vh, 520px); }
+  .cs-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .cs-card-name { font-size: clamp(9px, 1.35vw, 13px); }
+  .cs-card-price { font-size: clamp(10px, 1.5vw, 14px); }
+  .cs-action { min-height: 54px; font-size: 20px; }
+  .cs-name { font-size: clamp(26px, 4vw, 36px); }
+}
+@media (max-aspect-ratio: 5/4) and (max-width: 380px) {
+  .cs-stage { height: clamp(180px, 27vh, 260px); }
+  .cs-arrow { width: 28px; height: 40px; }
+  .cs-card-name { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cs *, .cs *::before, .cs *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

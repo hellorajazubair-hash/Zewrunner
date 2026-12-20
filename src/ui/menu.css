@@ -294,6 +294,14 @@
   --shade: #a24400;
   box-shadow: 0 6px 0 var(--shade), 0 14px 24px rgba(0, 0, 0, 0.4), 0 0 26px rgba(255, 200, 40, 0.35);
 }
+/* shown for a moment at start-up while the music is being fetched and decoded */
+.menu-actions .btn-play:disabled {
+  opacity: 0.8;
+  cursor: progress;
+  filter: saturate(0.7);
+  animation: none;
+  pointer-events: none;
+}
 .menu-actions .btn-play::after {
   content: "";
   position: absolute;

@@ -67,8 +67,8 @@ export class ParticleManager {
   sparkle(x, y, z) {
     this.burst(x, y, z, { count: 9, colors: [0xffe066, 0xffffff, 0xffc728], speed: 2.6, up: 3, size: 0.09, life: 0.45, gravity: 6 });
   }
-  dust(x, z) {
-    this.burst(x, 0.1, z, { count: 8, colors: [0xd9d2c3, 0xc2bbab, 0xeee8da], speed: 1.8, up: 0.8, size: 0.2, life: 0.5, gravity: -0.5, flat: true });
+  dust(x, z, y = 0) {
+    this.burst(x, y + 0.1, z, { count: 8, colors: [0xd9d2c3, 0xc2bbab, 0xeee8da], speed: 1.8, up: 0.8, size: 0.2, life: 0.5, gravity: -0.5, flat: true });
   }
   debris(x, y, z) {
     this.burst(x, y, z, { count: 20, colors: [0xb57a40, 0x8a5528, 0xd6a066, 0x6b4220, 0xcfcfcf], speed: 5, up: 5, size: 0.22, life: 0.8, gravity: 14 });

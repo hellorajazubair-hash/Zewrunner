@@ -7,12 +7,17 @@ const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
  * unmodified file public/Audio/Game-Theme.mpeg, looped without end: loud on
  * the menu, a little quieter while playing, and restarted from the beginning
  * every time the player returns to the menu.
- * The AudioContext is only created after a user gesture (autoplay policy).
+ * Everything is fetched and decoded at page load, before the player can press PLAY, using an
+ * OfflineAudioContext (decoding needs no user gesture and no running AudioContext). The live
+ * AudioContext is only created on the first real interaction (autoplay policy); from then on
+ * starting the theme is a synchronous call with an already decoded buffer.
  */
 const THEME_URL = `${import.meta.env.BASE_URL}Audio/Game-Theme.mpeg`;
 const THEME_LEVEL = { menu: 1.0, game: 0.4 };
 const THEME_DUCK = 0.12; // theme level while the "Caught" clip plays
 const CAUGHT_URL = `${import.meta.env.BASE_URL}Audio/Caught.mpeg`;
+const DECODE_RATE = 48000;
+const LOAD_TIMEOUT_MS = 12000; // never keep the player waiting longer than this if a file is slow or missing
 
 export class AudioManager {
   constructor() {
@@ -25,12 +30,11 @@ export class AudioManager {
     this.themeSrc = null;
     this.themeDuck = false;
     this.caughtBuf = null;
-    const grab = (url) =>
-      fetch(url)
-        .then((r) => (r.ok ? r.arrayBuffer() : null))
-        .catch(() => null);
-    this.themeBytes = grab(THEME_URL);
-    this.caughtBytes = grab(CAUGHT_URL);
+    this.noise = null;
+    this.isReady = false;
+    this.pending = {}; // raw bytes kept only if this browser cannot decode without a live context
+    // fetch + decode everything now; PLAY is held back until this settles (see Game)
+    this.ready = this._preload();
     // the very first click / key / touch unlocks audio so the theme can start on the menu
     const first = () => {
       this.unlock();
@@ -62,16 +66,12 @@ export class AudioManager {
       this.themeGain = this.ctx.createGain();
       this.themeGain.gain.value = this.musicOn ? THEME_LEVEL[this.themeMode] : 0;
       this.themeGain.connect(this.ctx.destination);
-      this._loadTheme();
-      this._loadCaught();
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = 0.7;
       this.sfxGain.connect(this.master);
-      // shared noise buffer
-      const len = this.ctx.sampleRate;
-      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const d = this.noise.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      if (!this.noise) this.noise = this._makeNoise(this.ctx, this.ctx.sampleRate);
+      this._warmUp();
+      if (Object.keys(this.pending).length) this._decodePending();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this._syncTheme();
@@ -111,29 +111,83 @@ export class AudioManager {
     return on;
   }
 
-  /* ------------------------------------------------------------- theme */
-  async _loadTheme() {
-    const bytes = await this.themeBytes;
-    if (!bytes || !this.ctx || this.themeBuf) return;
+  /* ------------------------------------------------------------ loading */
+  /** Fetch and decode the music files and build the shared noise buffer. Never rejects. */
+  _preload() {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    let decoder = null;
     try {
-      this.themeBuf = await this.ctx.decodeAudioData(bytes.slice(0));
+      decoder = OAC ? new OAC(2, 1, DECODE_RATE) : null;
     } catch (e) {
-      console.warn('[Zewrunner] could not decode the game theme', e);
-      return;
+      decoder = null;
+    }
+    if (decoder) this.noise = this._makeNoise(decoder, DECODE_RATE);
+    const load = async (key, url) => {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const bytes = await r.arrayBuffer();
+        if (!decoder) {
+          this.pending[key] = bytes; // decoded on first unlock instead
+          return null;
+        }
+        const buf = await new Promise((res, rej) => decoder.decodeAudioData(bytes, res, rej));
+        this[key === 'theme' ? 'themeBuf' : 'caughtBuf'] = buf; // keep whatever finished, even if the other file stalls
+        if (this.isReady) this._syncTheme(); // arrived after the timeout: start the music now
+        return buf;
+      } catch (e) {
+        console.warn(`[Zewrunner] could not load ${url}`, e);
+        return null;
+      }
+    };
+    const all = Promise.all([load('theme', THEME_URL), load('caught', CAUGHT_URL)]);
+    // the clock starts once the page itself has loaded, so a busy main thread during start-up can't eat the budget
+    const timeout = new Promise((res) => {
+      const arm = () => setTimeout(res, LOAD_TIMEOUT_MS);
+      if (document.readyState === 'complete') arm();
+      else window.addEventListener('load', arm, { once: true });
+    });
+    return Promise.race([all, timeout]).then(() => {
+      this.isReady = true;
+      this._syncTheme(); // the player may have clicked while we were still loading
+    });
+  }
+
+  _makeNoise(ctx, rate) {
+    const buf = ctx.createBuffer(1, rate, rate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < rate; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  /** Browsers without OfflineAudioContext decoding: decode with the live context once it exists. */
+  async _decodePending() {
+    for (const [key, bytes] of Object.entries(this.pending)) {
+      delete this.pending[key];
+      try {
+        const buf = await new Promise((res, rej) => this.ctx.decodeAudioData(bytes.slice(0), res, rej));
+        if (key === 'theme') this.themeBuf = buf;
+        else this.caughtBuf = buf;
+      } catch (e) {
+        console.warn(`[Zewrunner] could not decode ${key}`, e);
+      }
     }
     this._syncTheme();
   }
 
-  async _loadCaught() {
-    const bytes = await this.caughtBytes;
-    if (!bytes || !this.ctx || this.caughtBuf) return;
-    try {
-      this.caughtBuf = await this.ctx.decodeAudioData(bytes.slice(0));
-    } catch (e) {
-      console.warn('[Zewrunner] could not decode the caught clip', e);
-    }
+  /** Wake the audio pipeline and the oscillator / noise code paths so the first real effect is instant. */
+  _warmUp() {
+    const t = this.ctx.currentTime;
+    const mute = this.ctx.createGain();
+    mute.gain.value = 0;
+    mute.connect(this.ctx.destination);
+    this._tone(440, t, 0.05, 'square', 0.1, mute, 2000);
+    this._tone(440, t, 0.05, 'sine', 0.1, mute);
+    this._noise(t, 0.05, 0.1, 1000, 'lowpass', mute);
+    this._noise(t, 0.05, 0.1, 1000, 'bandpass', mute, 500);
   }
 
+  /* ------------------------------------------------------------- theme */
   /**
    * Play the supplied "Caught" clip (unmodified) and push the theme into the background.
    * Returns the clip length in seconds (0 if it is not available) so the caller can

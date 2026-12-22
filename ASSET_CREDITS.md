@@ -16,6 +16,7 @@ Zewrunner uses **no third-party 3D models, textures, sounds or fonts**.
 | Sound effects | Synthesised with the Web Audio API (`src/systems/AudioManager.js`) | Original |
 | "Caught" sound | `public/Audio/Caught.mpeg`, supplied by the project owner, used unmodified | Owner-supplied |
 | Game theme music | `public/Audio/Game-Theme.mpeg`, supplied by the project owner, used unmodified | Owner-supplied |
+| Environmental banners | `public/Characters/Banners/Banner (1..3).jpeg`, supplied by the project owner, used unmodified | Owner-supplied |
 | Engine / tooling | [three.js](https://threejs.org) (MIT), [Vite](https://vitejs.dev) (MIT) | MIT |
 
 ## About GLB/GLTF models

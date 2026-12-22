@@ -5,6 +5,7 @@ import { CONFIG, COLORS } from './GameConfig.js';
 import { GameState, State } from './GameState.js';
 import { GameLoop } from './GameLoop.js';
 import { World } from '../world/World.js';
+import { Banners } from '../world/Banners.js';
 import { makeSkyTexture } from '../world/Textures.js';
 import { Player } from '../characters/Player.js';
 import { ChaseManager } from '../systems/ChaseManager.js';
@@ -48,6 +49,7 @@ export class Game {
     this.audio = new AudioManager();
 
     // world + actors
+    Banners.prepare(this.renderer);
     this.world = new World(this.scene);
     this.player = new Player(this.scene);
     this.shop = new CharacterShop();

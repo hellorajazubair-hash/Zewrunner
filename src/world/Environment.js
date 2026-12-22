@@ -4,6 +4,8 @@ import { vertexColorMaterial } from '../utils/helpers.js';
 import { pick } from '../utils/math.js';
 import { SEGMENT_LENGTH, FENCE_X } from './Track.js';
 import { hutMesh } from './Buildings.js';
+import { slot } from './Banners.js';
+import { CONFIG } from '../game/GameConfig.js';
 
 const H = SEGMENT_LENGTH / 2;
 
@@ -23,6 +25,25 @@ class SideBuilder {
     this.s = s;
     this.gb = new GeoBuilder();
     this.group = new THREE.Group();
+    this.slots = []; // banner slots on right-hand building walls
+    this.wallRows = 0; // each wall is its own banner row, so neighbours on a wall always differ
+  }
+
+  /**
+   * A row of banners on a wall that faces the road (right-hand side only), side by side with a small gap.
+   * The wall plane is at x = xWall; the row is centred on zc and spans at most `len`.
+   */
+  wallBanners(xWall, zc, len, yC, h) {
+    if (this.s < 0) return;
+    const gap = CONFIG.banners.wallGap;
+    const w = h * (16 / 9);
+    const chain = `H${this.wallRows++}`;
+    const n = Math.max(1, Math.floor((len - 0.6 + gap) / (w + gap)));
+    const span = n * w + (n - 1) * gap;
+    for (let i = 0; i < n; i++) {
+      const z = zc - span / 2 + w / 2 + i * (w + gap);
+      this.slots.push(slot(chain, xWall - 0.04, z, -Math.PI / 2, w, h, { yC }));
+    }
   }
   bx(x0, x1, y0, y1, z0, z1, c) {
     const a = this.s * x0;
@@ -37,7 +58,7 @@ class SideBuilder {
   }
 
   /** Wooden barracks parallel to the road (long wall faces the road). */
-  hut(xNear, zc, len, w = 6.2, wallH = 2.7, roofH = 1.5, kind = 'win') {
+  hut(xNear, zc, len, w = 6.2, wallH = 2.7, roofH = 1.5, kind = 'win', banners = false) {
     const m = hutMesh(w, wallH, roofH, len, kind, pick(TINTS), pick(ROOF_TINTS));
     m.position.set(this.s * (xNear + w / 2), 0, zc);
     // the textured long wall with the door is the +x one – flip so it faces the road
@@ -49,6 +70,7 @@ class SideBuilder {
     this.cyl(0.19, 0.1, xNear + w * 0.62, wallH + roofH * 0.75 + 1.1, zc - len * 0.25, 0x33302c, 8);
     this.bx(xNear - 0.34, xNear - 0.24, wallH - 0.12, wallH - 0.02, zc - len / 2, zc + len / 2, 0x4c4a46);
     if (kind === 'door') this.bx(xNear - 1.0, xNear, 0, 0.2, zc + len * 0.12, zc + len * 0.12 + 1.8, 0x6a5a48);
+    if (banners) this.wallBanners(xNear, zc, len, wallH * 0.62, 1.5);
   }
 
   /** Barracks with its gable end facing the road. */
@@ -59,6 +81,7 @@ class SideBuilder {
     this.group.add(m);
     this.bx(xNear - 0.05, xNear + depth + 0.05, 0, 0.28, zc - w / 2 - 0.05, zc + w / 2 + 0.05, 0x5a5348);
     this.cyl(0.14, 1.1, xNear + depth * 0.6, wallH + roofH * 0.7, zc + w * 0.1, 0x4a4038, 8);
+    this.wallBanners(xNear, zc, w, wallH * 0.6, 1.5);
   }
 
   fence2(x, z0 = -H, z1 = H, h = 2.8) {
@@ -194,11 +217,14 @@ class SideBuilder {
     for (let z = z0 + 2; z < z1 - 3; z += 5) {
       this.gb.box(x1 - x0 - 1, 0.2, 3.4, this.s * (x0 + x1) / 2, h + 0.9, z, 0x6f4a3d, { rx: 0.5 });
     }
+    this.wallBanners(x0 - 0.06, (z0 + z1) / 2, z1 - z0, 5.5, 2.0); // above the window band
   }
 
   finish() {
     const mesh = new THREE.Mesh(this.gb.build(), vertexColorMaterial());
     this.group.add(mesh);
+    this.slots.sort((a, b) => b.z - a.z); // nearest (+z) first: the image sequence runs along the road
+    this.group.userData.bannerSlots = this.slots; // plain data, survives clone()
     return this.group;
   }
 }
@@ -207,8 +233,8 @@ class SideBuilder {
 
 function barracksRow(s) {
   const b = new SideBuilder(s);
-  b.hut(13, -8.2, 13, 6.2, 2.7, 1.5, 'win');
-  b.hut(13, 8.3, 12.5, 6.2, 2.7, 1.5, 'door');
+  b.hut(13, -8.2, 13, 6.2, 2.7, 1.5, 'win', true);
+  b.hut(13, 8.3, 12.5, 6.2, 2.7, 1.5, 'door', true);
   b.hut(24, 0, 27, 6.2, 2.9, 1.6, 'win');
   b.fence2(8.2);
   b.deadTree(18.5, -11, 0.9);
@@ -218,8 +244,8 @@ function barracksRow(s) {
 function towerYard(s) {
   const b = new SideBuilder(s);
   b.watchtower(10, 1);
-  b.hut(15.5, -8.5, 11, 6.2, 2.7, 1.5, 'door');
-  b.hut(15.5, 10, 9, 6.2, 2.7, 1.5, 'win');
+  b.hut(15.5, -8.5, 11, 6.2, 2.7, 1.5, 'door', true);
+  b.hut(15.5, 10, 9, 6.2, 2.7, 1.5, 'win', true);
   b.logPile(7.6, -12.5, 3.2);
   b.fence2(7.8, -H, H, 2.6);
   b.barrels(12.5, 12.5);
@@ -251,7 +277,7 @@ function factory(s) {
 function openYard(s) {
   const b = new SideBuilder(s);
   b.gatePosts(-3);
-  b.hut(16.5, 0, 26, 6.2, 2.7, 1.5, 'door');
+  b.hut(16.5, 0, 26, 6.2, 2.7, 1.5, 'door', true);
   b.deadTree(10.5, 8, 1.15);
   b.deadTree(12.5, -9, 0.9);
   b.deadTree(30, 0, 1.3);
@@ -264,7 +290,7 @@ function openYard(s) {
 function waterTowerRow(s) {
   const b = new SideBuilder(s);
   b.waterTower(11.5, 6);
-  b.hut(13, -8, 12, 6.2, 2.7, 1.5, 'door');
+  b.hut(13, -8, 12, 6.2, 2.7, 1.5, 'door', true);
   b.watchtower(21, -6);
   b.hut(23, 9, 14, 6, 2.7, 1.5, 'win');
   b.logPile(7.8, 13, 3.4);

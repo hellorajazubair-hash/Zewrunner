@@ -63,6 +63,21 @@ export const CONFIG = {
     menuLook: [0.3, 0.75, 3],
     transition: 1.5,
   },
+
+  /** Repeating environmental banners (src/world/Banners.js). All lengths in metres. */
+  banners: {
+    enabled: true,
+    folder: 'Characters/Banners', // under public/
+    files: ['Banner (1).jpeg', 'Banner (2).jpeg', 'Banner (3).jpeg'], // used in this order, then repeated
+    fenceGap: 0.9, // visible gap between neighbouring fence banners (posts are 5 m apart)
+    fenceTop: 3.35, // banners hang from just under the post tops
+    fenceMaxHeight: 2.3,
+    fenceInset: 0.27, // distance in front of the fence line, so they hang clear of wires and insulators
+    wallGap: 0.45, // gap between neighbouring banners on a house wall
+    obstacleChance: 0.5, // share of eligible obstacles (containers, plank walls, barricades, long huts) that get one
+    glow: 0.3, // emissive lift that keeps the artwork readable in the hazy lighting
+    anisotropy: 8,
+  },
 };
 
 export const COLORS = {

@@ -1,4 +1,5 @@
 import { OBSTACLE_DEFS, buildObstacleMesh } from '../world/Obstacles.js';
+import { dressObstacle } from '../world/Banners.js';
 import { WorldGenerator } from '../world/WorldGenerator.js';
 import { CONFIG } from '../game/GameConfig.js';
 import { Difficulty } from '../game/Difficulty.js';
@@ -46,6 +47,7 @@ export class ObstacleManager {
     mesh.visible = true;
     mesh.rotation.set(0, 0, 0);
     mesh.scale.setScalar(1);
+    dressObstacle(mesh); // some obstacles carry a banner (visual only)
     return mesh;
   }
 
@@ -77,6 +79,34 @@ export class ObstacleManager {
     });
   }
 
+  /**
+   * Would a vehicle released at z (centre) in this lane drive into something that is nearer to the
+   * player in the same lane? Vehicles are faster than the scenery, so one that appears behind a
+   * slower piece catches it up and would pass through it. Such a vehicle is simply not released
+   * (leaving a piece out can never make a layout unfair).
+   */
+  _vehicleBlocked(lane, z, halfD, vz, speed) {
+    for (const o of this.active) {
+      if (o.lane !== lane || o.dying || o.baseY > 0) continue;
+      if (Math.abs(o.z - z) < o.def.halfD + halfD) return true; // would appear inside it (nearer or further out)
+      if (o.z < z) continue; // further out than the vehicle: it only drives away from that
+      const gap = o.z - o.def.halfD - (z + halfD); // free space between the vehicle's front and the piece
+      const closing = vz - o.vz;
+      if (closing <= 0) continue; // never catches it up
+      const tCatch = gap / closing;
+      const tExit = (CONFIG.spawn.behind - o.z) / (speed + o.vz); // until the piece is recycled behind the runner
+      if (tCatch < tExit) return true;
+    }
+    return false;
+  }
+
+  _overlapsVehicle(lane, z, halfD) {
+    for (const o of this.active) {
+      if (o.vz > 0 && o.lane === lane && !o.dying && Math.abs(o.z - z) < o.def.halfD + halfD) return true;
+    }
+    return false;
+  }
+
   _spawnPattern(pattern, zStart, speed) {
     for (const spec of pattern.obstacles) {
       const def = OBSTACLE_DEFS[spec.type];
@@ -88,7 +118,11 @@ export class ObstacleManager {
         const nearDz = spec.dz - def.halfD;
         this.delayed.push({ spec, wait: nearDz + (AHEAD * vz) / (speed + vz) });
       } else {
-        this._spawn(spec, zStart - spec.dz);
+        const z = zStart - spec.dz;
+        // a vehicle released a moment ago may still stand where this piece would appear: leave the piece out
+        // (never overlap two solid objects; leaving one out can never make a layout unfair)
+        if (!def.walk && !spec.baseY && this._overlapsVehicle(spec.lane, z, def.halfD)) continue;
+        this._spawn(spec, z);
       }
     }
     for (const c of pattern.coins) this.coins.spawn(c.x, c.y, zStart - c.dz);
@@ -109,7 +143,9 @@ export class ObstacleManager {
         const d = this.delayed[i];
         d.wait -= speed * dt;
         if (d.wait <= 0) {
-          this._spawn(d.spec, -AHEAD - OBSTACLE_DEFS[d.spec.type].halfD);
+          const dz = -AHEAD - OBSTACLE_DEFS[d.spec.type].halfD;
+          const vdef = OBSTACLE_DEFS[d.spec.type];
+          if (!this._vehicleBlocked(d.spec.lane, dz, vdef.halfD, vdef.vz * (d.spec.vzMul ?? 1), speed)) this._spawn(d.spec, dz);
           this.delayed.splice(i, 1);
         }
       }

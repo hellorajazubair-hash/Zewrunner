@@ -69,6 +69,12 @@ Tips: pressing *down* while airborne drops you fast and slides on landing. A jum
 * Menus: start screen, HUD, pause menu, "CAUGHT!" game-over screen, all HTML/CSS overlays. Desktop + mobile (portrait and landscape).
 * Game states `MENU → PLAYING ⇄ PAUSED → GAME_OVER → PLAYING/MENU` enforced by a small state machine; a single `requestAnimationFrame` loop with clamped delta time; auto-pause when the tab is hidden; adaptive resolution if the device can't hold ~40 fps.
 
+## Environmental banners
+
+Three user-supplied images (`public/Characters/Banners/`) are hung, unmodified and in their own 16:9 aspect, as repeating banners: along the top of both fences, on the road-facing walls of the right-side houses and factory, and on the front faces of some containers, wood walls, barricades and sheds. They rotate in sequence (no identical neighbours) and are drawn with one shared texture and material per image and instanced meshes per segment, so they recycle with the world and add roughly 3 draw calls per segment. They have no collision and never affect gameplay.
+
+Tune or extend them in `CONFIG.banners` (`src/game/GameConfig.js`): `files` (append a file name to add a banner), `fenceGap` (spacing between fence banners), `wallGap`, `obstacleChance`, `glow`, `enabled`. Code lives in `src/world/Banners.js`.
+
 ## Project structure
 
 ```

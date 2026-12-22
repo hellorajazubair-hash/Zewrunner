@@ -9,6 +9,7 @@ import { hutGeometry, plankMaterial, roofMaterial } from './Buildings.js';
 import { PROP_DEFS, buildProp } from './Props.js';
 import { VEHICLE_DEFS, buildVehicle } from './Vehicles.js';
 import { ROOF_DEFS, buildRoofPiece } from './Rooftops.js';
+import { attachObstacleBanner } from './Banners.js';
 
 /**
  * kind:
@@ -396,6 +397,7 @@ function buildWagon() {
 
 export function buildObstacleMesh(type, style = 0) {
   const g = buildRaw(type, style);
+  attachObstacleBanner(g, type); // a hidden banner plane on the broad front faces (see Banners.js)
   // soft contact shadow under every obstacle (ambient-occlusion stand-in)
   const def = OBSTACLE_DEFS[type];
   const blob = new ContactShadow({ add() {} }, 1, 1, 0.38).mesh;

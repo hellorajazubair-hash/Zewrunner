@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildTrackGeometry, createTrackMesh, createRoadMesh, SEGMENT_LENGTH } from './Track.js';
 import { buildVariant, VARIANT_COUNT } from './Environment.js';
 import { pick, rand } from '../utils/math.js';
+import { BannerSet, fenceSlots } from './Banners.js';
 
 const SEGMENT_COUNT = 9;
 const RECYCLE_Z = SEGMENT_LENGTH / 2 + 22; // segment centre beyond this z is recycled
@@ -19,6 +20,7 @@ export class World {
 
     this.trackGeo = buildTrackGeometry();
     this.segments = [];
+    this.fenceSlots = fenceSlots(); // the same on every segment: a banner on each fence post, both sides
 
     // Pre-build every decor variant once per side, then clone cheaply per segment.
     const templates = { left: [], right: [] };
@@ -33,7 +35,7 @@ export class World {
       root.add(createTrackMesh(this.trackGeo));
       const left = templates.left.map((t) => this._instance(t, root));
       const right = templates.right.map((t) => this._instance(t, root));
-      const seg = { root, left, right, li: -1, ri: -1 };
+      const seg = { root, left, right, li: -1, ri: -1, banners: new BannerSet(root) };
       root.position.z = 18 - i * SEGMENT_LENGTH;
       this.group.add(root);
       this.segments.push(seg);
@@ -69,6 +71,8 @@ export class World {
     seg.right[ri].visible = true;
     seg.li = li;
     seg.ri = ri;
+    // banners travel with the segment: fence rows + the house walls of the right-hand variant now showing
+    seg.banners.set(this.fenceSlots.concat(seg.right[ri].userData.bannerSlots || []));
     this.lastLeft = li;
     this.lastRight = ri;
   }
@@ -158,10 +162,12 @@ export class World {
   /** Move the world toward the player by speed*dt and animate details. */
   update(dt, speed) {
     const dz = speed * dt;
+    for (const seg of this.segments) seg.root.position.z += dz;
+    // the front edge is measured after the move, so recycled segments butt up against it exactly
+    // (fence posts, and the banners hung on them, keep an even pitch across segment seams)
     let front = Infinity;
     for (const seg of this.segments) front = Math.min(front, seg.root.position.z);
     for (const seg of this.segments) {
-      seg.root.position.z += dz;
       if (seg.root.position.z > RECYCLE_Z) {
         seg.root.position.z = front - SEGMENT_LENGTH;
         front = seg.root.position.z;
